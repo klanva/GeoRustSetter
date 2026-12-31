@@ -1,8 +1,8 @@
-[Русский](BENCHMARKS.md) · **English** &nbsp;|&nbsp; [README](README.en.md) &nbsp;|&nbsp; [Changelog](CHANGELOG.en.md)
+[Русский](../../BENCHMARKS.md) · **English** &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [Changelog](CHANGELOG.md)
 
 # GeoRustSetter Benchmarks
 
-Every performance claim in [README.en.md](README.en.md) and [CHANGELOG.en.md](CHANGELOG.en.md) is measured directly on real local hardware against a generated **6.26 GiB (1,295-file)** multi-format photography corpus and saved verbatim to [benchmarks/results.json](benchmarks/results.json).
+Every performance claim in [README.md](README.md) and [CHANGELOG.md](CHANGELOG.md) is measured directly on real local hardware against a generated **6.26 GiB (1,295-file)** multi-format photography corpus and saved verbatim to [benchmarks/results.json](../../benchmarks/results.json).
 
 ---
 
@@ -25,7 +25,7 @@ Every performance claim in [README.en.md](README.en.md) and [CHANGELOG.en.md](CH
 
 ## 2. Benchmark Corpus (`benchmarks/corpus/`)
 
-Generated deterministically in `30.59 s` with realistic high-entropy image data, embedded Canon `MakerNotes`, IFD1 thumbnails (and deliberate no-IFD1 worst-case 50 MP JPEGs), multi-IFD DNG RAWs, 4K RGB PNGs, 1080p ISO BMFF MP4 clips, Cyrillic Windows folder trees, RAW↔JPEG buddy pairs, and 50,000 1 Hz GPX trackpoints. Source manifest: [benchmarks/corpus/corpus_manifest.json](benchmarks/corpus/corpus_manifest.json).
+Generated deterministically in `30.59 s` with realistic high-entropy image data, embedded Canon `MakerNotes`, IFD1 thumbnails (and deliberate no-IFD1 worst-case 50 MP JPEGs), multi-IFD DNG RAWs, 4K RGB PNGs, 1080p ISO BMFF MP4 clips, Cyrillic Windows folder trees, RAW↔JPEG buddy pairs, and 50,000 1 Hz GPX trackpoints. Source manifest: [benchmarks/corpus/corpus_manifest.json](../../benchmarks/corpus/corpus_manifest.json).
 
 | Directory | Files | Total Size | Avg File Size | Details | `ExifTool 13.72 -validate` |
 | :--- | ---: | ---: | ---: | :--- | :---: |

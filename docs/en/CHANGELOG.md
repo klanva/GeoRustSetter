@@ -1,4 +1,4 @@
-[Русский](CHANGELOG.md) · **English** &nbsp;|&nbsp; [README](README.en.md) &nbsp;|&nbsp; [Benchmarks](BENCHMARKS.en.md)
+[Русский](../../CHANGELOG.md) · **English** &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [Benchmarks](BENCHMARKS.md)
 
 # Changelog
 
@@ -16,7 +16,7 @@ First public release of **GeoRustSetter** for Windows x64 — a pure native Rust
 
 ### Measured Before → After
 
-*(Intel Core i5-12450H, 31.7 GiB RAM, NVMe, Windows 11 x64, 6.26 GiB / 1,295-file corpus — full tables in [BENCHMARKS.en.md](BENCHMARKS.en.md).)*
+*(Intel Core i5-12450H, 31.7 GiB RAM, NVMe, Windows 11 x64, 6.26 GiB / 1,295-file corpus — full tables in [BENCHMARKS.md](BENCHMARKS.md).)*
 
 | Scenario | Before (GeoSetter 10.96 / 1T / Online) | After (`0.1.0`) | Gain |
 | :--- | :--- | :--- | :--- |

@@ -1,19 +1,34 @@
-[Русский](https://github.com/klanva/GeoRustSetter) · **English** &nbsp;|&nbsp; [Benchmarks](BENCHMARKS.en.md) &nbsp;|&nbsp; [Changelog](CHANGELOG.en.md) &nbsp;|&nbsp; [Download Windows x64](https://github.com/klanva/GeoRustSetter/releases/latest)
+<h1 align="center">GeoRustSetter</h1>
 
-# GeoRustSetter
+<p align="center">
+  Fast 64-bit native Rust photo &amp; video geotagger for Windows — no catalog imports, pixel re-encoding, subscriptions, or API caps.
+</p>
 
-Fast 64-bit native Rust photo & video geotagger for Windows — browse folders of thousands of RAW, JPEG, PNG, and MP4 files directly on an interactive map, without catalog imports, pixel re-encoding, subscriptions, or API caps.
+<p align="center">
+  <a href="https://github.com/klanva/GeoRustSetter">Русский</a> ·
+  <strong>English</strong>
+</p>
 
-[![Version](https://img.shields.io/badge/version-0.1.0-0EA5E9?style=flat-square)](CHANGELOG.en.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square)](#installation--usage)
-[![ExifTool Validate](https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square)](BENCHMARKS.en.md)
+<p align="center">
+  <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><strong>Download Windows x64</strong></a> ·
+  <a href="BENCHMARKS.md">Benchmarks</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-darkroom.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshot-daylight.png">
-  <img alt="GeoRustSetter Desktop — Darkroom and Daylight themes" src="docs/assets/screenshot-darkroom.png" width="960">
-</picture>
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-0EA5E9?style=flat-square" alt="Version 0.1.0"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="MIT"></a>
+  <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square" alt="Windows x64"></a>
+  <a href="BENCHMARKS.md"><img src="https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square" alt="ExifTool Validate 0/0/0"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/screenshot-darkroom.png">
+    <source media="(prefers-color-scheme: light)" srcset="../assets/screenshot-daylight.png">
+    <img alt="GeoRustSetter Desktop — Darkroom and Daylight themes" src="../assets/screenshot-darkroom.png" width="960">
+  </picture>
+</p>
 
 ## Features
 
@@ -26,7 +41,7 @@ Fast 64-bit native Rust photo & video geotagger for Windows — browse folders o
 
 ## Benchmarks
 
-Measured on Intel Core i5-12450H (8C/12T), 31.7 GiB RAM, NVMe, Windows 11 x64 across **1,295 files (6.26 GiB, 6 formats)**. Full B1–B6 methodology and reproduction steps live in [BENCHMARKS.en.md](BENCHMARKS.en.md) and [benchmarks/results.json](benchmarks/results.json).
+Measured on Intel Core i5-12450H (8C/12T), 31.7 GiB RAM, NVMe, Windows 11 x64 across **1,295 files (6.26 GiB, 6 formats)**. Full B1–B6 methodology and reproduction steps live in [BENCHMARKS.md](BENCHMARKS.md) and [benchmarks/results.json](../../benchmarks/results.json).
 
 | Scenario | Before (GeoSetter 10.96 / 1T / Online) | After (GeoRustSetter) | Gain |
 | :--- | :--- | :--- | :--- |
@@ -44,7 +59,7 @@ Every written format (JPEG, DNG, PNG, MP4, and GeoSetter 10.96 round-trips) pass
 
 ## Comparison
 
-Based on an audit of 29 sites and 93 photographer threads ([docs/competitive-audit.md](docs/competitive-audit.md)):
+Based on an audit of 29 sites and 93 photographer threads ([docs/competitive-audit.md](../competitive-audit.md)):
 
 | Tool | Common Pain Points | GeoRustSetter |
 | :--- | :--- | :--- |
@@ -99,4 +114,4 @@ cargo build --release -p grs-desktop -p grs-cli
 
 ## License
 
-Released under the [MIT License](LICENSE) · Copyright © 2026 klanva.
+Released under the [MIT License](../../LICENSE) · Copyright © 2026 klanva.

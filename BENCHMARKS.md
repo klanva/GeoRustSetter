@@ -1,4 +1,4 @@
-**Русский** · [English](BENCHMARKS.en.md) &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [История изменений](CHANGELOG.md)
+**Русский** · [English](docs/en/BENCHMARKS.md) &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [История изменений](CHANGELOG.md)
 
 # Замеры производительности GeoRustSetter
 

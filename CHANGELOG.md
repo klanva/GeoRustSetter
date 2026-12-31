@@ -1,4 +1,4 @@
-**Русский** · [English](CHANGELOG.en.md) &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [Замеры скорости](BENCHMARKS.md)
+**Русский** · [English](docs/en/CHANGELOG.md) &nbsp;|&nbsp; [README](README.md) &nbsp;|&nbsp; [Замеры скорости](BENCHMARKS.md)
 
 # История изменений
 

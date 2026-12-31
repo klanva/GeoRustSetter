@@ -50,7 +50,7 @@ Section "GeoRustSetter" Main
   File /oname=georustsetter-cli.exe "..\target\release\georustsetter.exe"
   File "..\LICENSE"
   File "..\README.md"
-  File "..\README.en.md"
+  File /oname=README.en.md "..\docs\en\README.md"
   SetOutPath "$INSTDIR\data\geonames"
   File "..\data\geonames\countryInfo.txt"
   File "..\data\geonames\admin1CodesASCII.txt"

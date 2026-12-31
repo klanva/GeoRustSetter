@@ -1,19 +1,34 @@
-**Русский** · [English](README.en.md) &nbsp;|&nbsp; [Замеры скорости](BENCHMARKS.md) &nbsp;|&nbsp; [История изменений](CHANGELOG.md) &nbsp;|&nbsp; [Скачать для Windows x64](https://github.com/klanva/GeoRustSetter/releases/latest)
+<h1 align="center">GeoRustSetter</h1>
 
-# GeoRustSetter
+<p align="center">
+  Быстрый 64-битный георедактор фото и видео на Rust для Windows — без импорта в каталог, пережатия пикселей, подписок и лимитов API.
+</p>
 
-Быстрый 64-битный георедактор фото и видео на Rust для Windows — открывает папки с тысячами RAW, JPEG, PNG и MP4 прямо на живой карте, без импорта в каталог, пережатия пикселей, подписок и лимитов API.
+<p align="center">
+  <strong>Русский</strong> ·
+  <a href="docs/en/README.md">English</a>
+</p>
 
-[![Версия](https://img.shields.io/badge/версия-0.1.0-0EA5E9?style=flat-square)](CHANGELOG.md)
-[![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-10B981?style=flat-square)](LICENSE)
-[![Платформа](https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square)](#установка-и-запуск)
-[![ExifTool Validate](https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square)](BENCHMARKS.md)
+<p align="center">
+  <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><strong>Скачать для Windows x64</strong></a> ·
+  <a href="BENCHMARKS.md">Замеры скорости</a> ·
+  <a href="CHANGELOG.md">История изменений</a>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-darkroom.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshot-daylight.png">
-  <img alt="Интерфейс GeoRustSetter — тёмная и светлая тема" src="docs/assets/screenshot-darkroom.png" width="960">
-</picture>
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/версия-0.1.0-0EA5E9?style=flat-square" alt="Версия 0.1.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/лицензия-MIT-10B981?style=flat-square" alt="MIT"></a>
+  <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square" alt="Windows x64"></a>
+  <a href="BENCHMARKS.md"><img src="https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square" alt="ExifTool Validate 0/0/0"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-darkroom.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshot-daylight.png">
+    <img alt="Интерфейс GeoRustSetter — тёмная и светлая тема" src="docs/assets/screenshot-darkroom.png" width="960">
+  </picture>
+</p>
 
 ## Возможности
 

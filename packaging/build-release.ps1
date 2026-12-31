@@ -8,7 +8,8 @@ try {
     foreach ($file in 'cities5000.txt','countryInfo.txt','admin1CodesASCII.txt','NOTICE.txt') {
         Copy-Item -LiteralPath "data\geonames\$file" -Destination $data.FullName
     }
-    Copy-Item 'LICENSE','README.md','README.en.md' $stage.FullName
+    Copy-Item 'LICENSE','README.md' $stage.FullName
+    Copy-Item 'docs\en\README.md' (Join-Path $stage.FullName 'README.en.md')
     Copy-Item 'target\release\grs-desktop.exe' (Join-Path $stage.FullName 'GeoRustSetter.exe')
     Copy-Item 'target\release\georustsetter.exe' (Join-Path $stage.FullName 'georustsetter-cli.exe')
     $cli = Join-Path $out.FullName 'georustsetter-cli-0.1.0-windows-x64.exe'

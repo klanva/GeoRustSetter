@@ -52,7 +52,7 @@ First public release of the pure-native 64-bit Rust photo & video geotagger (`JP
 
 ### Headline Measured Wins (Before → After)
 
-*(Intel Core i5-12450H, 31.7 GiB RAM, NVMe, Windows 11 x64, 6.26 GiB / 1,295-file corpus — full details in [BENCHMARKS.en.md](https://github.com/klanva/GeoRustSetter/blob/main/BENCHMARKS.en.md).)*
+*(Intel Core i5-12450H, 31.7 GiB RAM, NVMe, Windows 11 x64, 6.26 GiB / 1,295-file corpus — full details in [BENCHMARKS.md](https://github.com/klanva/GeoRustSetter/blob/main/docs/en/BENCHMARKS.md).)*
 
 | Scenario | Before (GeoSetter 10.96 / Online) | After (`v0.1.0`) | Gain |
 | :--- | :--- | :--- | :--- |
@@ -64,4 +64,4 @@ First public release of the pure-native 64-bit Rust photo & video geotagger (`JP
 | Batch tag 20 × 10 MiB MP4 clips | `1,051.9 ms` (`200.1 MiB`) | **`97.36 ms`** (`0.040 MiB`, `mdat` identical) | **`10.8×`** · **`5,017×` less SSD wear** |
 | Reverse-geocode 200 world coords | `116.4 ms/q` · 1,000/hr cap | **`0.30 µs/q`** (70,308 cities offline) | **`~382,000×` faster** |
 
-Documentation: [README.en.md](https://github.com/klanva/GeoRustSetter/blob/main/README.en.md) · [BENCHMARKS.en.md](https://github.com/klanva/GeoRustSetter/blob/main/BENCHMARKS.en.md) · [CHANGELOG.en.md](https://github.com/klanva/GeoRustSetter/blob/main/CHANGELOG.en.md)
+Documentation: [README.md](https://github.com/klanva/GeoRustSetter/blob/main/docs/en/README.md) · [BENCHMARKS.md](https://github.com/klanva/GeoRustSetter/blob/main/docs/en/BENCHMARKS.md) · [CHANGELOG.md](https://github.com/klanva/GeoRustSetter/blob/main/docs/en/CHANGELOG.md)
