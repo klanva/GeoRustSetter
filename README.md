@@ -1,41 +1,51 @@
+<p align="center">
+  <strong>Русский</strong> &nbsp;·&nbsp; <a href="README.en.md"><strong>English</strong></a>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="BENCHMARKS.md">Замеры скорости</a> (<a href="BENCHMARKS.en.md">EN</a>)
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="CHANGELOG.md">История изменений</a> (<a href="CHANGELOG.en.md">EN</a>)
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><strong>Скачать для Windows x64</strong></a>
+</p>
+
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
-  <img alt="GeoRustSetter — Fast 64-bit Photo Geotagger and Lossless Metadata Workbench" src="docs/assets/hero-dark.svg" width="920">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-ru-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-ru-light.svg">
+  <img alt="GeoRustSetter — быстрый 64-битный георедактор фотографий на Rust" src="docs/assets/hero-ru-dark.svg" width="920">
 </picture>
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-0.1.0-0EA5E9?style=flat-square)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square)](#quick-start)
-[![Engine](https://img.shields.io/badge/Rust-12--Thread%20Native-F59E0B?style=flat-square)](BENCHMARKS.md)
+**Русский** · [English](README.en.md)
+
+[![Версия](https://img.shields.io/badge/версия-0.1.0-0EA5E9?style=flat-square)](CHANGELOG.md)
+[![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-10B981?style=flat-square)](LICENSE)
+[![Платформа](https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square)](#быстрый-старт)
+[![Движок](https://img.shields.io/badge/Rust-12%20потоков-F59E0B?style=flat-square)](BENCHMARKS.md)
 [![ExifTool Validate](https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square)](BENCHMARKS.md)
-&nbsp;&nbsp;
-**English** · [Русский](README.ru.md)
 
 <br/>
 
-**Point at a folder of 10,000 RAWs, JPEGs, PNGs, and MP4s. Tag them on a live 120 FPS map in milliseconds — without re-encoding a pixel, importing a catalog, or paying a monthly subscription.**
+**Открой папку с 10 000 RAW, JPEG, PNG и MP4 — и расставь их на карте. Без пережатия пикселей, без многочасового импорта в каталог и без ежемесячной подписки.**
 
-*The modern 64-bit successor to classic GeoSetter: instant folder browsing, lossless MakerNotes-safe writing, `<1 µs` offline reverse geocoding, and zero API key walls.*
+*Современный 64-битный наследник классического GeoSetter: мгновенная работа прямо с папками, бережная запись с сохранением `MakerNotes`, определение городов за доли микросекунды без интернета и никаких лимитов на ключи API.*
 
 <br/>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshot-darkroom.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshot-daylight.png">
-  <img alt="GeoRustSetter Desktop — Darkroom Neutral & Daylight Studio Workspace" src="docs/assets/screenshot-darkroom.png" width="920">
+  <img alt="Окно GeoRustSetter в тёмной и светлой калиброванной теме" src="docs/assets/screenshot-darkroom.png" width="920">
 </picture>
 
 <br/><br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/glance-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/glance-light.svg">
-  <img alt="166x faster scan, 125x faster RAW tagging, 23,049x less SSD write wear, 0.30 us offline geocoding" src="docs/assets/glance-dark.svg" width="920">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/glance-ru-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/glance-ru-light.svg">
+  <img alt="В 166 раз быстрее чтение папки, в 125 раз быстрее запись RAW, в 23 049 раз меньше записи на SSD, 0.30 мкс геокодирование без сети" src="docs/assets/glance-ru-dark.svg" width="920">
 </picture>
 
 </div>
@@ -45,195 +55,193 @@
 <table>
 <tr>
 <td width="33%" valign="top">
-  <a href="#why-every-other-geotagger-drives-photographers-crazy"><strong>Every Flaw Flipped</strong></a><br/>
-  <sub>93 real complaints across 9 tools — solved one by one</sub>
+  <a href="#почему-другие-программы-для-геотегов-доводят-до-белого-каления"><strong>Боли других программ — наши плюсы</strong></a><br/>
+  <sub>Сравнение с другими инструментами для пакетной разметки</sub>
 </td>
 <td width="33%" valign="top">
-  <a href="#speed-that-hits-hardware-limits"><strong>Measured Hardware Speed</strong></a><br/>
-  <sub>6.26 GiB corpus · head-to-head vs GeoSetter &amp; ExifTool</sub>
+  <a href="#скорость-вплотную-к-пределу-железа"><strong>Реальная скорость на железе</strong></a><br/>
+  <sub>Набор 6,26 ГиБ · честный замер против GeoSetter и ExifTool</sub>
 </td>
 <td width="33%" valign="top">
-  <a href="#built-for-everyday-photography"><strong>Everyday Photography UX</strong></a><br/>
-  <sub>All pins at once, FOV cones, drag-to-map, MP4 playback</sub>
+  <a href="#удобство-на-каждый-день-а-не-только-в-таблицах"><strong>Удобство на каждый день</strong></a><br/>
+  <sub>Все метки сразу, конус обзора, перетаскивание на карту и видео MP4</sub>
 </td>
 </tr>
 <tr>
 <td width="33%" valign="top">
-  <a href="#all-the-staples-you-expect"><strong>Complete Toolkit</strong></a><br/>
-  <sub>GPX/FIT sync, buddy pairs, templates, exports &amp; CLI</sub>
+  <a href="#всё-к-чему-ты-привык-да-это-тоже-есть"><strong>Вся привычная база</strong></a><br/>
+  <sub>Синхронизация GPX/FIT, пары RAW+JPEG, фильтры, экспорт и CLI</sub>
 </td>
 <td width="33%" valign="top">
-  <a href="#safety-first-zero-risk-to-your-originals"><strong>Originals Untouched</strong></a><br/>
-  <sub>Byte-identical pixels, MakerNotes &amp; Lightroom edits safe</sub>
+  <a href="#сохранность-оригиналов-прежде-всего"><strong>Оригиналы в безопасности</strong></a><br/>
+  <sub>Пиксели не тронуты, MakerNotes и правки Lightroom целы</sub>
 </td>
 <td width="33%" valign="top">
-  <a href="#quick-start"><strong>Quick Start &amp; CLI</strong></a><br/>
-  <sub>Desktop app, automation CLI, and local benchmark suite</sub>
+  <a href="#быстрый-старт"><strong>Быстрый старт и CLI</strong></a><br/>
+  <sub>Сборка приложения, команды консоли и повтор замеров у себя</sub>
 </td>
 </tr>
 </table>
 
 ---
 
-## Why Every Other Geotagger Drives Photographers Crazy
+## Почему другие программы для геотегов доводят до белого каления
 
-Before writing a line of polish, we audited **29 photography sites and 93 real user threads** (Reddit, DPReview, Adobe Community, GeoSetter MantisBT, KDE Bugzilla, Pixls.us, GitHub — full citations in [docs/competitive-audit.md](docs/competitive-audit.md)). Photographers aren't asking for sci-fi features. They're exhausted by the same nine traps:
+Перед финальной доводкой мы разобрали **29 профильных площадок и 93 реальные ветки фотографов** (Reddit, DPReview, форумы Adobe, трекер GeoSetter, KDE Bugzilla, Pixls.us, GitHub — полный разбор со ссылками лежит в [docs/competitive-audit.md](docs/competitive-audit.md)). Люди не просят чудес — их просто достали одни и те же девять граблей:
 
-* **Classic GeoSetter died in October 2019.** Its 32-bit process runs out of memory on large recursive folders, its embedded Internet Explorer map throws script errors and dark Google tiles, updating ExifTool past `12.76` breaks Perl paths, and its shared GeoNames account constantly trips *"hourly limit of 1000 credits exceeded"*.
-* **ExifTool CLI & wrappers stall on Windows.** Spawning Perl per file triggers Windows Defender (`MsMpEng.exe`) freezes, default `_original` backups quietly double your disk usage, and GUI wrappers ask you to hunt down `WebView2Loader.dll` just to render a map.
-* **Heavy DAMs hijack your afternoon.** Want to tag one weekend folder? `digiKam` can burn **30–45 minutes** on startup scans and bloat SQLite databases past `10–20 GB` (while writing `photo.raw.xmp` files that clash with Lightroom's `photo.xmp`). `Lightroom Classic` locks you into mandatory catalog imports, stalls on a single CPU core during *"Save Metadata to File"*, flashes *"Map is offline"*, and nags your license when you travel without Wi-Fi.
-* **Paid alternatives either price you out, lock your OS, or skip the map.** `Photo Mechanic` charges **`$299–$399`** (or `$149–$249/yr`) with 1-year update cutoffs and no interactive map explorer. `HoudahGeo` is **macOS-only**. `Exif Pilot` hides batch editing behind a **`€79.95`** plug-in sold *"as is, no support, no upgrades"*. `ExifCleaner` is a slow Electron app that only strips tags blindly.
-* **Sloppy bulk editors quietly wreck files.** Shift a single TIFF byte offset and camera `MakerNotes` corrupt; save a naive XMP block and all your Lightroom `crs:*` develop sliders vanish; tag an MP4 or PNG and half of tools either refuse or drop the GPS coordinates entirely.
+* **Классический GeoSetter замер в октябре 2019 года.** 32-битная программа падает с нехваткой памяти на больших ветках папок, встроенная карта на движке Internet Explorer сыплет ошибками и тёмными плитками Google, обновление `ExifTool` выше `12.76` ломает запуск Perl, а общий аккаунт GeoNames постоянно отвечает ошибкой *«превышен часовой лимит в 1000 запросов»*.
+* **Консольный ExifTool и оболочки вокруг него тормозят в Windows.** Отдельный запуск Perl на каждый кадр будит Windows Defender (`MsMpEng.exe`) и вешает диск, копии `_original` по умолчанию молча удваивают вес папок, а в графических оболочках приходится вручную искать `WebView2Loader.dll`, чтобы вообще увидеть карту.
+* **Тяжёлые каталогизаторы отнимают полдня.** Хотел просто разметить папку из поездки? `digiKam` способен по **30–45 минут** сканировать библиотеку при запуске и раздувать базу SQLite до `10–20 ГБ`, попутно создавая `файл.raw.xmp` вместо привычных для Lightroom `файл.xmp`. `Lightroom Classic` заставляет импортировать всё в каталог, вешает одно ядро процессора на 100% при сохранении метаданных, периодически пишет *«Карта не в сети»* и требует проверку подписки, когда ты в дороге без интернета.
+* **Платные программы бьют по кошельку, привязаны к macOS или живут без карты.** `Photo Mechanic` стоит **`$299–$399`** (или `$149–$249` в год), отрезает обновления через 12 месяцев и не умеет работать как интерактивная карта. `HoudahGeo` есть **только на macOS**. `Exif Pilot` прячет пакетное редактирование за плагином за **`€79,95`** с честной пометкой *«как есть, без поддержки и обновлений»*. `ExifCleaner` — тяжёлое приложение на Electron, которое умеет только стирать все теги подчистую.
+* **Неаккуратные пакетные редакторы тихо портят файлы.** Сдвинулось смещение внутри TIFF — и фирменные теги камеры `MakerNotes` сломаны; перезаписали XMP целиком — и испарились все ползунки проявки `crs:*` из Lightroom; попытался подписать координаты в MP4 или PNG — половина программ либо отказывается, либо теряет данные.
 
-Every single one of those pain points became a hard requirement in **GeoRustSetter**:
+Каждую из этих проблем мы перевернули в прямое преимущество **GeoRustSetter**:
 
-| Tool | What Drives Photographers Crazy | How GeoRustSetter Flips It |
+| Программа | Что бесит фотографов (по реальным отзывам) | Как это решено в GeoRustSetter |
 | :--- | :--- | :--- |
-| **GeoSetter 3.5.3** | Unmaintained since 2019 · 32-bit OOM crashes · dead IE map · broken ExifTool updater · 1,000/hr GeoNames cap · 2,500-pt track cap | **64-bit native Rust** · WebGL2 MapLibre with 4 zero-API-key basemaps · **`0.30 µs` offline geocoder** (70,308 cities) · 50,000+ GPX points · full `ForeignKeys` round-trip |
-| **ExifTool CLI / GUI** | Perl cold-start stalls · Windows Defender freezes · `_original` disk doubling · no map in CLI · manual DLL setup | **Zero Perl in the hot path** (12-thread Rust native readers/writers) · atomic saves with no `_original` spam · built-in WebGL2 map + full tag inspector + native CLI |
-| **digiKam** | 30–45 min cold startups · 10–20 GB SQLite bloat · dense UI · `file.ext.xmp` sidecar clashes | **Zero catalog import** · open any folder instantly (`4.11 ms` warm reopen) · clean darkroom UI · Adobe-standard `<stem>.xmp` sidecars |
-| **Lightroom / Bridge** | Subscription & offline license lockouts · 1-core 100% CPU saves · *"Map is offline"* outages · dropped Bridge batch writes & broken MP4 GPS | **Free forever (MIT), 100% local & offline** · 12-thread verified batch writes · preserves Lightroom `crs:*` edits untouched · native MP4 & PNG GPS writing |
-| **Photo Mechanic** | `$299–$399` (or `$149–$249/yr`) · 1-yr update freeze · no interactive map or GPX track explorer | **`$0` MIT open-source** · embedded IFD1 & RAW preview speeds (`14–51 ms`) · full interactive WebGL2 map + GPX/KML/FIT/NMEA sync |
-| **HoudahGeo** | macOS-only (`~$39`) — completely unavailable on Windows | **Windows 11 x64-first native binary (`26.9 MiB`)**, free & open-source |
-| **Exif Pilot** | `€79.95` batch plug-in paywall · *"as is, no support, no upgrades"* · mostly JPEG-only writes | **Unlimited batch GUI + CLI free** · lossless JPEG, PNG, MP4/MOV, and RAW `.xmp` (plus optional embedded RAW pool) |
-| **ExifCleaner** | Bloated slow Electron app · strip-only (can't view, edit, or selectively clear GPS) | **Lightweight `26.9 MiB` native Tauri v2 app** · inspect, edit, geotag, or **one-click Clear GPS / Scrub All Location** with Undo/Redo |
-| **Generic Editors** | Corrupt camera `MakerNotes` · wipe Lightroom `crs:*` edits · ignore PNG/MP4 GPS | **Byte-identical pixels**, MakerNotes-safe TIFF splicing, lossless XMP namespace preservation, **`ExifTool 13.72 -validate = 0 0 0`** across all 6 formats |
+| **GeoSetter 3.5.3** | Заброшен с 2019 · вылеты 32-bit по памяти · сломанная карта IE · битое обновление ExifTool · лимит 1 000/ч в GeoNames · потолок 2 500 точек трека | **64-битный Rust** · карта walkers с 4 подложками без ключей API · **офлайн-геокодер за `0,30 мкс`** (70 308 городов) · 50 000+ точек GPX · полная совместимость с `ForeignKeys` |
+| **ExifTool CLI / GUI** | Холодные запуски Perl · подвисания Defender · мусор `_original` на весь диск · нет карты в CLI · ручная возня с DLL | **Ноль Perl в основном режиме** (12 потоков на чистом Rust) · атомарное сохранение без `_original` · встроенная карта, инспектор тегов и быстрый CLI |
+| **digiKam** | Запуск по 30–45 минут · база SQLite на 10–20 ГБ · перегруженный интерфейс · конфликт имён `файл.ext.xmp` | **Никакого импорта в каталог** · открываешь папку сразу (повторное открытие за `4,11 мс`) · чистый интерфейс · совместимые с Lightroom файлы `<имя>.xmp` |
+| **Lightroom / Bridge** | Подписка и блокировки без сети · 100% на 1 ядро при записи · сбои «Карта офлайн» · пропавшие правки в Bridge и слабая работа с MP4 | **Бесплатно навсегда (MIT) и полностью локально** · запись в 12 потоков с отчётом по каждому файлу · правки `crs:*` не трогаются · прямая запись GPS в MP4 и PNG |
+| **Photo Mechanic** | `$299–$399` (или `$149–$249/год`) · 1 год обновлений · нет полноценной интерактивной карты и треков | **`$0` и открытый код (MIT)** · молниеносные встроенные превью (`14–51 мс`) · полноценная карта + синхронизация GPX/KML/FIT/NMEA |
+| **HoudahGeo** | Только macOS (`~$39`) — под Windows просто не существует | **Прямая 64-битная сборка для Windows 11**, бесплатно и с открытым кодом |
+| **Exif Pilot** | Пакетный плагин за `€79,95` · «без поддержки и обновлений» · запись в основном только в JPEG | **Пакетная работа в окне и CLI бесплатно** · без потерь в JPEG, PNG, MP4/MOV и внешние `.xmp` для RAW (плюс режим прямой записи в RAW при желании) |
+| **ExifCleaner** | Медленная обёртка на Electron · умеет только всё снести (нельзя посмотреть, поправить или убрать лишь геолокацию) | **Нативное приложение для Windows** · просмотр, правка, привязка к карте и **удаление только геолокации в 1 клик** с отменой `Ctrl+Z` |
+| **Обычные редакторы** | Ломают `MakerNotes` · стирают проявку Lightroom `crs:*` · игнорируют GPS в PNG и MP4 | **Пиксели байт-в-байт без изменений**, бережная правка заголовков, сохранность всех разделов XMP, **`ExifTool 13.72 -validate = 0 0 0`** на всех 6 форматах |
 
 ---
 
-## Speed That Hits Hardware Limits
+## Скорость вплотную к пределу железа
 
-Why does tagging a folder of 24 MP JPEGs and 28 MB RAWs usually feel like watching paint dry? Because legacy tools spawn an external Perl interpreter, read entire multi-megabyte image payloads just to grab 40 bytes of EXIF, rewrite 100% of your pixels on every tiny coordinate tweak, and wait on rate-limited HTTP servers to look up a city name.
+Почему простановка координат на сотню тяжёлых кадров обычно тянется мучительно долго? Старые утилиты на каждый чих запускают Perl, вычитывают десятки мегабайт самой картинки ради сорока байт EXIF, переписывают весь файл целиком после сдвига метки на два метра и ждут ответа от перегруженного онлайн-сервера, чтобы узнать название города.
 
-GeoRustSetter flips the whole pipeline: it stops reading JPEGs the moment pixel data begins, pulls embedded thumbnails and RAW previews without full demosaicing, splices metadata without touching image pixels, writes tiny `.xmp` sidecars for RAWs, and resolves cities straight from an in-memory 3D spatial index.
+GeoRustSetter работает иначе: останавливает чтение JPEG ровно там, где начинаются пиксели, достаёт готовые миниатюры и встроенные превью из RAW без тяжёлой проявки, точечно встраивает метаданные без пересжатия картинки, для RAW пишет крошечные `.xmp` рядом с оригиналом, а города ищет прямо в оперативной памяти.
 
 <div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg">
-  <img alt="Old 32-bit Workflow vs GeoRustSetter 12-Thread Pipeline" src="docs/assets/architecture-dark.svg" width="920">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-ru-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-ru-light.svg">
+  <img alt="Старый 32-битный подход против 12-поточного конвейера GeoRustSetter" src="docs/assets/architecture-ru-dark.svg" width="920">
 </picture>
 </div>
 
 <br/>
 
-### Measured Before → After
+### Реальные замеры: Было → Стало
 
-Tested head-to-head on the exact same machine (**Intel Core i5-12450H 8C/12T, 31.7 GiB RAM, YMTC PC300 NVMe, Windows 11 x64, `--release`**) against a **6.26 GiB / 1,295-file** high-entropy corpus across 6 formats (24 MP & 50 MP JPEGs, 28 MB DNG RAWs, 4K PNGs, 1080p MP4s, Cyrillic folders, and 50,000-point GPX tracks). Every number below comes verbatim from [benchmarks/results.json](benchmarks/results.json):
+Все цифры сняты на одном и том же компьютере (**Intel Core i5-12450H 8 ядер / 12 потоков, 31,7 ГиБ ОЗУ, NVMe YMTC PC300, Windows 11 x64, релизная сборка**) на тяжёлом наборе из **1 295 файлов общим весом 6,26 ГиБ** в 6 форматах (JPEG 24 и 50 МП, DNG по 28 МиБ, 4K PNG, ролики MP4 1080p, вложенные папки с кириллицей и 50 000 точек GPX). Каждое число сверено с [benchmarks/results.json](benchmarks/results.json):
 
-| Real Photographer Scenario | Before (Legacy / Baseline) | After (**GeoRustSetter 12T**) | Gain |
+| Живой сценарий фотографа | Было (GeoSetter / ExifTool / 1 поток) | Стало (**GeoRustSetter, 12 потоков**) | Выигрыш |
 | :--- | :--- | :--- | :--- |
-| **Scan 220 heavy photos** (`4.53 GiB`: 24/50 MP JPEG + 28 MB DNG) | `1,535.2 ms` *(GeoSetter ET 10.96)* | **`9.22 ms`** (`23,854 files/s`) | **`166.5×` faster** |
-| **Scan 1,000 recursive Cyrillic photos** (`667.7 MiB`, 10 folders) | `4,741.5 ms` *(GeoSetter ET 10.96)* | **`37.76 ms`** (`26,483 files/s`) | **`125.6×` faster** |
-| **Reopen 1,000-photo folder** (warm delta check) | `4,741.5 ms` *(full rescan)* | **`4.11 ms`** *(10k photos: `16.40 ms`)* | **`1,154×` faster** |
-| **Generate 220 heavy grid thumbnails** (cold / cached) | `45,510.8 ms` *(1T full decode)* | **`1,222.0 ms`** cold · **`6.52 ms`** disk | **`37.2×`** / **`6,980×`** |
-| **Rapid 1920px lightbox scrubbing** (100 heavy files) | `226.3 ms` p50 *(cold single-shot)* | **`0.62 ms`** disk (`1,550 FPS`) · **`0.018 ms`** RAM | **Sub-ms scrub** |
-| **Batch tag 100 × 24 MP JPEGs** (`1.22 GiB`, full GPS + IPTC + XMP) | `5,286.2 ms` batch *(`44.5 s` per-file proj.)* | **`434.9 ms`** in-place (`1.32 MiB`) · **`593.5 ms`** splice | **`12.2×`** · **`946×` less SSD wear** |
-| **Batch tag 100 × 28 MB DNG RAWs** (`2.76 GiB`) | `7,900.4 ms` *(`2,829 MiB` rewritten)* | **`62.84 ms`** `.xmp` *(`0.123 MiB` written)* | **`125.7×`** · **`23,049×` less SSD wear** |
-| **Batch tag 50 × 4K PNGs** (`900.6 MiB`, pixels untouched) | `3,145.2 ms` *(GeoSetter ET 10.96)* | **`223.21 ms`** (`4,035 MB/s`, `IDAT` identical) | **`14.1×` faster** |
-| **Batch tag 20 × 10 MiB MP4 clips** (`200.0 MiB`, video untouched) | `1,051.9 ms` *(`200.1 MiB` rewritten)* | **`97.36 ms`** *(`0.040 MiB` written)* | **`10.8×`** · **`5,017×` less SSD wear** |
-| **Sync 1,000 photos to 50,000-pt GPX tracks** | Hard cap `2,500` pts *(GeoSetter)* | Parse **`7.89 ms`** · Sync **`0.55 ms`** · Cluster **`0.66 ms`** | **20× above cap in `<1 ms`** |
-| **Reverse-geocode 200 world coords** (City/State/Country) | `116.4 ms/q` *(live Nominatim)* · 1,000/hr cap | **`0.30 µs/q`** offline *(70,308 cities, 0 API keys)* | **`~382,000×` per query** |
-| **Lookup elevation for 200 coords** (SRTM3 `.hgt` tiles) | Online API round-trip | **`0.059 µs/q`** *(0.012 ms total, 100% offline)* | **Instant offline** |
+| **Прочитать 220 тяжёлых фото** (`4,53 ГиБ`: 24/50 МП JPEG + 28 МиБ DNG) | `1 535,2 мс` *(GeoSetter ET 10.96)* | **`9,22 мс`** (`23 854 файл/с`) | **в `166,5×` быстрее** |
+| **Прочитать 1 000 фото в 10 кириллических папках** (`667,7 МиБ`) | `4 741,5 мс` *(GeoSetter ET 10.96)* | **`37,76 мс`** (`26 483 файл/с`) | **в `125,6×` быстрее** |
+| **Повторно открыть папку на 1 000 фото** (проверка изменений) | `4 741,5 мс` *(полное перечитывание)* | **`4,11 мс`** *(10 000 фото: `16,40 мс`)* | **в `1 154×` быстрее** |
+| **Построить 220 тяжёлых миниатюр** (первый раз / из кэша) | `45 510,8 мс` *(1 поток, полное декодирование)* | **`1 222,0 мс`** холодн. · **`6,52 мс`** диск | **`37,2×`** / **`6 980×`** |
+| **Быстро листать крупные превью 1920px** (100 тяжёлых кадров) | `226,3 мс` медиана *(холодное чтение)* | **`0,62 мс`** диск (`1 550 к/с`) · **`0,018 мс`** ОЗУ | **Меньше 1 мс на кадр** |
+| **Записать теги в 100 × 24 МП JPEG** (`1,22 ГиБ`, GPS + адрес + ключи) | `5 286,2 мс` пачкой *(`44,5 с` поштучно, расч.)* | **`434,9 мс`** на месте (`1,32 МиБ`) · **`593,5 мс`** врезка | **`12,2×`** · **в `946×` меньше записи на SSD** |
+| **Записать теги для 100 × 28 МиБ DNG RAW** (`2,76 ГиБ`) | `7 900,4 мс` *(`2 829 МиБ` перезаписи)* | **`62,84 мс`** `.xmp` *(`0,123 МиБ` на диск)* | **`125,7×`** · **в `23 049×` меньше записи на SSD** |
+| **Записать GPS в 50 × 4K PNG** (`900,6 МиБ`, пиксели не тронуты) | `3 145,2 мс` *(GeoSetter ET 10.96)* | **`223,21 мс`** (`4 035 МБ/с`, `IDAT` 1-в-1) | **в `14,1×` быстрее** |
+| **Записать GPS в 20 × 10 МиБ MP4** (`200,0 МиБ`, видео не тронуто) | `1 051,9 мс` *(`200,1 МиБ` перезаписи)* | **`97,36 мс`** *(`0,040 МиБ` на диск)* | **`10,8×`** · **в `5 017×` меньше записи на SSD** |
+| **Привязать 1 000 фото к трекам GPX на 50 000 точек** | Лимит `2 500` точек *(GeoSetter)* | Разбор **`7,89 мс`** · Привязка **`0,55 мс`** · Группировка **`0,66 мс`** | **В 20× выше лимита за `<1 мс`** |
+| **Определить город/страну для 200 координат по всему миру** | `116,4 мс/запрос` *(Nominatim)* · лимит 1 000/ч | **`0,30 мкс/запрос`** офлайн *(70 308 городов)* | **в `~382 000×` быстрее** |
+| **Узнать высоту для 200 точек** (локальные квадраты SRTM3) | Запрос в интернет | **`0,059 мкс/запрос`** *(0,012 мс за всё)* | **Мгновенно без сети** |
 
-> Full methodology, all B1–B6 tables, Windows Defender notes, and exact reproduction commands live in **[BENCHMARKS.md](BENCHMARKS.md)**.
-
----
-
-## Built for Everyday Photography
-
-Benchmarks win arguments; daily ergonomics keep a tool pinned to your taskbar. GeoRustSetter is designed around how photographers actually work after a trip or shoot:
-
-* **All geotagged pins at a glance — just like classic GeoSetter.** Every tagged shot appears on the WebGL2 map simultaneously by default, with a one-click **Clustered** toggle when you open a 50,000-photo archive. Switch seamlessly between **4 guaranteed zero-API-key basemaps** (*Satellite*, *OSM*, *Dark OSM*, *Topo*).
-* **Bi-directional live sync + camera FOV cone.** Hover any thumbnail in the grid and its pin pulses on the map; hover a pin on the map and the photo highlights in the grid. When a photo has a compass bearing, an interactive **field-of-view azimuth cone** shows exactly where your lens was pointed.
-* **Drag, drop, paste — tagged in two seconds.**
-  * **Drag selected photos straight from the grid onto the map** to drop a batch onto an exact building or ridge.
-  * **Smart Coordinate Paste:** Copy a raw Google Maps URL (`https://www.google.com/maps/@48.8584,2.2945,17z`), DMS string (`48°51'30.2"N 2°17'40.2"E`), or decimal pair and paste it directly into the map bar or inspector.
-  * **Drop anything onto the window:** Open a full folder, use **Select Files** for mixed **JPEG, PNG, MP4/MOV, and RAW** shots, or drag `.gpx / .kml / .kmz / .fit / .nmea` track files straight onto the app.
-* **Built-in lightbox & native MP4 video playback.** Hit `Space` or double-click for a crisp 1920px preview — or scrub **MP4/MOV video clips right inside the app** with smooth byte-range streaming while tagging their GPS coordinates.
-* **Full EXIF / IPTC / XMP inspector + surgical privacy controls.** Click any file to inspect every raw metadata tag grouped cleanly by section, with **live amber highlighting** on unsaved edits. Need to share a shot safely? Hit one-click **Copy GPS**, **Clear GPS**, or **Privacy Scrub All Location** (wipes coordinates, altitude, heading, *and* city/sublocation tags while leaving your camera, lens, and exposure EXIF untouched).
-* **Color-neutral darkroom themes (WCAG AA verified).** Ships with calibrated **Darkroom Neutral** (zero purple color cast while judging photos), **Daylight Studio**, and **OLED Obsidian**, plus a **Custom JSON Theme Engine** so you can tune every surface and accent to your monitor.
+> Полная методика, все таблицы B1–B6, заметка про влияние Windows Defender и команды для самостоятельной проверки — в **[BENCHMARKS.md](BENCHMARKS.md)** ([English](BENCHMARKS.en.md)).
 
 ---
 
-## All the Staples You Expect
+## Удобство на каждый день, а не только в таблицах
 
-*(Yes, we didn't forget the workflow workhorses you rely on every weekend.)*
+Быстрые цифры приятны в обзорах, но в работе важнее, чтобы программа не мешала, когда ты разбираешь съёмку вечером после поездки:
 
-| Track & Time Sync | Tagging & Organization | Interop & Export | Power & Automation |
+* **Все точки съёмки видны на карте одновременно — как в любимом GeoSetter.** По умолчанию на карте отображаются сразу все кадры с координатами, а для архивов на 50 000+ снимков рядом есть переключатель группировки. На выбор — **4 подложки без ключей API** (*Спутник*, *OSM*, *Тёмный OSM* и *Рельеф*).
+* **Живая двусторонняя подсветка и конус направления камеры.** Наводишь курсор на карточку в сетке — на карте подсвечивается её точка; наводишь на точку на карте — выделяется сам кадр. Если в файле есть азимут съёмки, карта рисует аккуратный **конус угла обзора**, показывая, куда именно смотрел объектив.
+* **Перетащил, вставил, бросил — координаты на месте за две секунды.**
+  * **Перетаскивание кадров прямо из сетки на карту:** выделил серию, отпустил над нужной вершиной или домом — вся серия получила координаты.
+  * **Умная вставка координат:** просто скопируй ссылку из Google Maps (`https://www.google.com/maps/@48.8584,2.2945,17z`), градусы-минуты-секунды (`48°51'30.2"N 2°17'40.2"E`) или пару десятичных чисел — программа разберёт их сама.
+  * **Открытие любых файлов и перетаскивание в окно — или прямо на значок `.exe`:** открывай целую папку, выбирай отдельные **JPEG, PNG, MP4/MOV и RAW** через системный диалог, бросай треки `.gpx / .kml / .kmz / .fit / .nmea` прямо в окно или просто перетащи папку с фото на `GeoRustSetter.exe` в Проводнике Windows, чтобы сразу открыть съёмку.
+* **Просмотр фотографий и видео.** Нажмите `Пробел` или дважды щёлкните по фотографии для крупного превью. Для MP4 и MOV откроется системный видеоплеер. Координаты видео можно изменить в инспекторе или на карте.
+* **Полный инспектор EXIF / IPTC / XMP и уборка геолокации в один клик.** Клик по снимку открывает все его теги по группам с **янтарной подсветкой несохранённых правок**. Готовишь фото к публикации в сети? Кнопки **Скопировать GPS**, **Очистить GPS** и **Стереть всю геолокацию** уберут координаты, высоту, азимут и даже город со страной, не тронув при этом модель камеры, объектив и параметры экспозиции.
+* **Мгновенный переключатель `RU / EN` и цветонейтральные темы (WCAG AA).** Весь интерфейс переключается между **русским** и **английским** в один клик на верхней панели без перезапуска. Из коробки идут калиброванная **Darkroom Neutral** (чистый нейтральный графит без паразитного фиолетового оттенка), **Daylight Studio** и **OLED Obsidian** — плюс **движок пользовательских JSON-тем**, если хочется подстроить каждый цвет под свой монитор.
+
+---
+
+## Всё, к чему ты привык (да, это тоже есть)
+
+*(Никаких «а вот эту мелочь мы забыли» — вся рабочая классика уже на месте.)*
+
+| Треки и время | Разметка и порядок | Совместимость и экспорт | Автоматизация |
 | :--- | :--- | :--- | :--- |
-| GPX 1.1 / KML / KMZ / FIT / NMEA | RAW ↔ JPEG buddy pair sync | GeoSetter `ForeignKeys` round-trip | Production `georustsetter` CLI |
-| Camera clock drift compensation | Reusable metadata templates | Export to GPX, KML, and CSV | Flat Mode recursive subfolders |
-| Timezone & EXIF offset shifting | Saved Map Favorites | Adobe `<stem>.xmp` sidecars | Multi-facet + 50 km nearby filter |
-| Heading derivation from tracks | Star ratings, titles, keywords | Optional embedded RAW ExifTool pool | Full Unicode & Cyrillic paths |
-| Offline SRTM3 `.hgt` elevation | Live batch dirty-state counter | `JPEG · PNG · MP4/MOV · 10 RAWs` | Live Telemetry & Benchmark drawer |
+| GPX 1.1 / KML / KMZ / FIT / NMEA | Синхронизация пар RAW ↔ JPEG | Совместимость с `ForeignKeys` GeoSetter | Быстрая консоль `georustsetter` |
+| Поправка на сбитые часы камеры | Копирование тегов между файлами | Экспорт в GPX, KML и CSV | Рекурсивный просмотр папок (Flat Mode) |
+| Сдвиг времени съёмки | Поиск по названию файла, городу и камере | Стандартные для Adobe `<имя>.xmp` | Многоуровневый фильтр + поиск в радиусе 50 км |
+| Расчёт направления по треку | Рейтинг, описание, ключевые слова | Прямая запись в RAW через пул ExifTool (по желанию) | Полная поддержка кириллицы в путях Windows |
+| Высоты в CLI по SRTM3 `.hgt` | Счётчик несохранённых правок | `JPEG · PNG · MP4/MOV · 10 форматов RAW` | Статистика в строке состояния |
 
 ---
 
-## Safety First: Zero Risk to Your Originals
+## Сохранность оригиналов прежде всего
 
-You shouldn't have to cross your fingers before clicking **Save** on irreplaceable shoots.
+Нажимать **«Сохранить»** на архиве из единственной поездки должно быть спокойно, без страха за оригиналы.
 
-* **Zero pixel re-encoding.** JPEG image data (`SOS..EOI`), PNG pixel chunks (`IDAT`), and MP4 video streams (`mdat`) remain **100% byte-for-byte identical** — verified programmatically on every benchmark run.
-* **`MakerNotes` & Lightroom edits stay intact.** Little-Endian Canon and Big-Endian Nikon `MakerNotes` offsets stay untouched, and existing Lightroom `crs:*` develop settings, ratings, and hierarchical keywords survive every write.
-* **Verified `0 / 0 / 0` across all 6 formats.** Every written JPEG, DNG, PNG, MP4, and GeoSetter 10.96 round-trip passes `ExifTool 13.72 -validate` with **`0` errors, `0` warnings, `0` minor warnings**.
-* **Atomic writes, zero `_original` bloat, reversible.** Files save via temp-file + atomic rename (with optional `_original` backup if you want it), include a visible **Keep Date (`preserve_mtime`)** toggle right beside Save so NAS/Syncthing backups don't re-upload unchanged archives, and log every batch into persistent **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`).
+* **Ноль пережатия пикселей.** Поток картинки JPEG (`SOS..EOI`), блок пикселей PNG (`IDAT`) и видеодорожка MP4 (`mdat`) остаются **на 100% идентичными байт в байт** — это проверяется автоматически в каждом прогоне тестов и замеров.
+* **`MakerNotes` и правки Lightroom остаются на месте.** Смещения фирменных тегов Canon и Nikon не сбиваются, а ползунки проявки `crs:*`, рейтинги и иерархические ключевые слова Lightroom бережно переносятся без потерь.
+* **Проверка `0 / 0 / 0` на всех 6 форматах.** Каждый сохранённый JPEG, DNG, PNG, MP4 и файл после двустороннего обмена с GeoSetter 10.96 проходит `ExifTool 13.72 -validate` с результатом **`0` ошибок, `0` предупреждений, `0` мелких замечаний**.
+* **Атомарная запись, без мусора `_original` и с откатом.** Сохранение идёт через временный файл с атомарной заменой (резервную копию `_original` можно включить отдельной галочкой), в инспекторе доступен переключатель **«Сохранять дату файла»** (`preserve_mtime`), чтобы резервное копирование на NAS не перезаливало весь архив заново, а история **Отмены / Повтора** (`Ctrl+Z` / `Ctrl+Y`) хранится на диске.
 
 ---
 
-## Quick Start
+## Быстрый старт
 
-### Prerequisites
-* **Windows 11 / 10 x64** (WebView2 is built into Windows 11)
-* **Rust toolchain** (`1.80+`, MSVC target `x86_64-pc-windows-msvc`)
-* **Node.js** (`20+`, only needed to build the desktop UI)
-* *(Optional)* `ExifTool` in `PATH` only if you want direct embedded RAW writing instead of pure-Rust `.xmp` sidecars
+### Вариант А — Скачать готовые сборки для Windows x64 *(рекомендуется, без сборки)*
 
-### 1. Build & Launch the Desktop App
+Скачайте свежий релиз со страницы **[GitHub Releases](https://github.com/klanva/GeoRustSetter/releases/latest)** (с контрольными суммами `SHA256SUMS.txt`):
+
+* **`GeoRustSetter_0.1.0_x64-setup.exe`** — стандартный установщик Windows с ярлыком в меню «Пуск» и штатным удалением
+* **`GeoRustSetter-0.1.0-windows-x64-portable.zip`** — портативное настольное приложение (распакуй и запускай без установки; перетащи папку с фото прямо на `.exe` в Проводнике; переключение `RU / EN` в верхней панели)
+* **`georustsetter-cli-0.1.0-windows-x64.exe`** — отдельная консольная утилита для автоматизации и повтора всех замеров B1–B6
+
+Для Windows 10 и 11 x64. Интерфейс написан на Rust с `eframe`, `egui` и `walkers`. В установщик и ZIP входят `GeoRustSetter.exe`, `georustsetter-cli.exe` и база GeoNames для поиска городов без сети. Для загрузки новых участков карты нужен интернет. ExifTool нужен только для записи внутрь RAW.
+
+### Вариант Б — Сборка из исходников
+
+Установите стабильный Rust для `x86_64-pc-windows-msvc` и Visual Studio Build Tools с компонентами C++ и Windows SDK.
+
+#### 1. Сборка и запуск приложения
 
 ```powershell
-# Build the frontend UI
-Push-Location ui
-npm install
-npm run build
-Pop-Location
-
-# Build the native 64-bit desktop binary (release)
-Push-Location crates\grs-desktop
-cargo build --release
-Pop-Location
-
-# Launch GeoRustSetter
-.\crates\grs-desktop\target\release\grs-desktop.exe
+# Собрать интерфейс
+cargo build --release -p grs-desktop -p grs-cli
+.\target\release\grs-desktop.exe
 ```
 
-### 2. Build & Run the Automation CLI
+#### 2. Сборка и примеры консольной утилиты (CLI)
 
 ```powershell
 cargo build --release -p grs-cli
 ```
 
 ```powershell
-# Fast recursive header-only scan (with optional SQLite warm-reopen index)
-.\target\release\georustsetter.exe scan "D:\Photos\Alps_2026" --recursive --db catalog.db
+# Быстрое рекурсивное чтение папки (с базой SQLite для мгновенного повторного открытия)
+.\target\release\georustsetter.exe scan "D:\Photos\Алтай_2026" --recursive --db catalog.db
 
-# Batch tag GPS, heading, location, and keywords (lossless JPEG splice + .xmp for RAWs)
-.\target\release\georustsetter.exe tag "D:\Photos\Alps_2026" --recursive `
+# Пакетная запись координат, азимута, адреса и ключевых слов
+.\target\release\georustsetter.exe tag "D:\Photos\Алтай_2026" --recursive `
   --lat 46.5197 --lon 6.6323 --alt 495 --heading 135 `
-  --city "Lausanne" --country "Switzerland" --country-code CH --keywords "alps,trip"
+  --city "Lausanne" --country "Switzerland" --country-code CH --keywords "горы,поездка"
 
-# Synchronize a folder against GPX/KML/FIT/NMEA tracks (with clock drift offset)
-.\target\release\georustsetter.exe sync-gpx "D:\Photos\Alps_2026" --tracks hike.gpx --clock-offset -12 --write
+# Синхронизация папки с треками GPX/KML/FIT/NMEA (с поправкой часов камеры на -12 с)
+.\target\release\georustsetter.exe sync-gpx "D:\Photos\Алтай_2026" --tracks hike.gpx --clock-offset -12 --write
 
-# 100% offline reverse geocoding (+ optional SRTM3 .hgt elevation tiles)
-.\target\release\georustsetter.exe geocode "D:\Photos\Alps_2026" --geonames data\geonames --write
+# Определение городов и стран полностью без интернета (+ высоты SRTM3 при наличии)
+.\target\release\georustsetter.exe geocode "D:\Photos\Алтай_2026" --geonames data\geonames --write
 
-# Sync GPS & metadata across RAW <-> JPEG buddy pairs and export to GPX / KML / CSV
-.\target\release\georustsetter.exe sync-buddy "D:\Photos\Alps_2026" "D:\Photos\Alps_2026" --direction both
-.\target\release\georustsetter.exe export "D:\Photos\Alps_2026" --format kml --out trip.kml
+# Перенос тегов между парами RAW <-> JPEG и экспорт маршрута в KML / GPX / CSV
+.\target\release\georustsetter.exe sync-buddy "D:\Photos\Алтай_2026" "D:\Photos\Алтай_2026" --direction both
+.\target\release\georustsetter.exe export "D:\Photos\Алтай_2026" --format kml --out trip.kml
 ```
 
-### 3. Reproduce the Benchmarks Locally
+#### 3. Повторить все замеры на своём компьютере
 
 ```powershell
 .\target\release\georustsetter.exe bench-corpus --out benchmarks\corpus --force
@@ -242,17 +250,17 @@ cargo build --release -p grs-cli
 
 ---
 
-## Documentation
+## Документация
 
-| Document | What's Inside |
+| Файл | Что внутри |
 | :--- | :--- |
-| **[BENCHMARKS.md](BENCHMARKS.md)** | Full B1–B6 benchmark tables, hardware spec, corpus breakdown, Defender notes & reproduction steps |
-| **[CHANGELOG.md](CHANGELOG.md)** | Human-readable release notes written around real photographer wins |
-| **[docs/competitive-audit.md](docs/competitive-audit.md)** | 29-site / 93-source competitive audit behind every design decision |
-| **[README.ru.md](README.ru.md)** | Полная версия этой страницы на русском языке |
+| **[BENCHMARKS.md](BENCHMARKS.md)** · ([English](BENCHMARKS.en.md)) | Все таблицы замеров B1–B6, характеристики стенда, состав корпуса, заметка про Defender и команды воспроизведения |
+| **[CHANGELOG.md](CHANGELOG.md)** · ([English](CHANGELOG.en.md)) | Человеческие заметки о релизе: реальная польза и цифры «Было → Стало» без пересказа кода |
+| **[docs/competitive-audit.md](docs/competitive-audit.md)** | Разбор 9 конкурентов по 29 площадкам и 93 первоисточникам |
+| **[README.en.md](README.en.md)** | English version of this page |
 
 ---
 
 <div align="center">
-  <sub>Released under the <a href="LICENSE">MIT License</a> · Copyright © 2026 klanva</sub>
+  <sub>Распространяется под лицензией <a href="LICENSE">MIT</a> · Copyright © 2026 klanva</sub>
 </div>

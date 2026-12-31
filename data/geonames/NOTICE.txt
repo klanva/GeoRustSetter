@@ -1,0 +1,8 @@
+GeoNames geographical database
+https://www.geonames.org/
+Source: https://download.geonames.org/export/dump/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+GeoRustSetter uses the original GeoNames countryInfo, admin1CodesASCII
+and cities5000 text files for local reverse geocoding.

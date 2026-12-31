@@ -1,214 +1,216 @@
-# GeoRustSetter Benchmarks
+> **Язык / Language:** **Русский** · [English](BENCHMARKS.en.md) &nbsp;|&nbsp; [О проекте (README)](README.md) · [История изменений](CHANGELOG.md)
 
-Every performance claim in [README.md](README.md) and [CHANGELOG.md](CHANGELOG.md) is measured directly on real local hardware against a generated **6.26 GiB (1,295-file)** multi-format photography corpus and saved verbatim to [benchmarks/results.json](benchmarks/results.json).
+# Замеры производительности GeoRustSetter
+
+Каждая цифра в [README.md](README.md) и [CHANGELOG.md](CHANGELOG.md) снята напрямую на реальном компьютере на сгенерированном многоформатном наборе фотографий и видео весом **6,26 ГиБ (1 295 файлов)** и сохранена без округлений в [benchmarks/results.json](benchmarks/results.json).
 
 ---
 
-## 1. Test Machine & Baselines
+## 1. Тестовый стенд и базы сравнения
 
-| Parameter | Verified Value |
+| Параметр | Проверенное значение |
 | :--- | :--- |
-| **Timestamp (UTC)** | `2026-12-31T12:32:26Z` |
-| **CPU** | 12th Gen Intel Core i5-12450H (8 physical cores / 12 logical threads) |
-| **RAM** | `31.7 GiB` (`33,251,192 KB` visible) |
-| **Storage** | `YMTC PC300-512GB-B` NVMe SSD |
-| **OS** | Windows 11 Pro x64 (`10.0.26300`) |
-| **Build Profile** | Rust `--release` (`opt-level = 3`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`) |
-| **Legacy Baseline** | Locally installed GeoSetter 3.5.3 bundled **`ExifTool 10.96`** (`C:\Program Files (x86)\GeoSetter\tools\exiftool.exe`) |
-| **Modern Baseline** | Locally installed **`ExifTool 13.72`** (cold batch, `-stay_open` 1-worker, and `-stay_open` 4-worker pool) |
-| **Online Geocoder Probe** | Live HTTPS requests to `https://nominatim.openstreetmap.org/reverse` (3 global coordinates, HTTP 200) |
-| **Full Suite Wall Time** | `166.7 s` (`166,651 ms`) |
+| **Время прогона (UTC)** | `2026-12-31T12:32:26Z` |
+| **Процессор** | 12th Gen Intel Core i5-12450H (8 физических ядер / 12 логических потоков) |
+| **Оперативная память** | `31,7 ГиБ` (`33 251 192 КБ` доступно системе) |
+| **Накопитель** | `YMTC PC300-512GB-B` NVMe SSD |
+| **Операционная система** | Windows 11 Pro x64 (`10.0.26300`) |
+| **Профиль сборки** | Rust `--release` (`opt-level = 3`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`) |
+| **Классическая база** | Локально установленный GeoSetter 3.5.3 со встроенным **`ExifTool 10.96`** (`C:\Program Files (x86)\GeoSetter\tools\exiftool.exe`) |
+| **Современная база** | Локально установленный **`ExifTool 13.72`** (холодный пакетный режим, `-stay_open` в 1 поток и пул `-stay_open` на 4 потока) |
+| **Сетевая проверка геокодера** | Живые запросы HTTPS к `https://nominatim.openstreetmap.org/reverse` (3 мировые координаты, HTTP 200) |
+| **Общее время полного прогона** | `166,7 с` (`166 651 мс`) |
 
 ---
 
-## 2. Benchmark Corpus (`benchmarks/corpus/`)
+## 2. Тестовый набор файлов (`benchmarks/corpus/`)
 
-Generated deterministically in `30.59 s` with realistic high-entropy image data, embedded Canon `MakerNotes`, IFD1 thumbnails (and deliberate no-IFD1 worst-case 50 MP JPEGs), multi-IFD DNG RAWs, 4K RGB PNGs, 1080p ISO BMFF MP4 clips, Cyrillic Windows folder trees, RAW↔JPEG buddy pairs, and 50,000 1 Hz GPX trackpoints. Source manifest: [benchmarks/corpus/corpus_manifest.json](benchmarks/corpus/corpus_manifest.json).
+Сгенерирован детерминированно за `30,59 с` с реалистичными высокоэнтропийными изображениями, встроенными фирменными тегами Canon `MakerNotes`, миниатюрами IFD1 (плюс специально без IFD1 для худшего случая 50 МП JPEG), многослойными RAW-файлами DNG, 4K RGB PNG, роликами 1080p ISO BMFF MP4, вложенными папками Windows с кириллицей, парами RAW↔JPEG и 50 000 точек треков GPX с частотой 1 Гц. Исходный паспорт набора: [benchmarks/corpus/corpus_manifest.json](benchmarks/corpus/corpus_manifest.json).
 
-| Directory | Files | Total Size | Avg File Size | Details | `ExifTool 13.72 -validate` |
+| Папка | Файлов | Общий объём | Средний вес | Содержимое | `ExifTool 13.72 -validate` |
 | :--- | ---: | ---: | ---: | :--- | :---: |
-| `heavy_jpegs/` | 100 | `1,247.72 MiB` | `12.48 MiB` | 24 MP (`6000×4000`), Canon MakerNotes, IFD1 thumb, IPTC + XMP | `0 0 0` |
-| `ultra_jpegs/` | 20 | `565.93 MiB` | `28.30 MiB` | 50 MP (`8688×5792`), **no IFD1** (forces full decode) | `0 0 0` |
-| `heavy_raws/` | 100 | `2,828.57 MiB` | `28.29 MiB` | Multi-IFD DNG (`640px` + `4K` previews + 24 MiB CFA strip) | `0 0 0` |
-| `heavy_pngs/` | 50 | `900.64 MiB` | `18.01 MiB` | 4K (`3840×2160`) high-entropy RGB PNGs | `0 0 0` |
-| `heavy_mp4s/` | 20 | `200.01 MiB` | `10.00 MiB` | 1080p ISO BMFF MP4 video clips | `0 0 0` |
-| `flat_tree/` | 1,000 | `667.74 MiB` | `0.67 MiB` | Mixed JPEGs + DNGs in 10 nested Cyrillic dirs (`Поездка_Алтай\кадр 001.jpg`) + 200 buddy pairs | `0 0 0` |
-| `tracks/` | 5 | `4.87 MiB` | `0.97 MiB` | 5 × GPX 1.1 tracks (`50,000` 1 Hz trackpoints total) | — |
-| **Total** | **1,295** | **`6,415.48 MiB` (`6.26 GiB`)** | — | **6/6 media format samples zero errors, zero warnings, zero minor** | **`0 0 0`** |
+| `heavy_jpegs/` | 100 | `1 247,72 МиБ` | `12,48 МиБ` | 24 МП (`6000×4000`), Canon MakerNotes, миниатюра IFD1, IPTC + XMP | `0 0 0` |
+| `ultra_jpegs/` | 20 | `565,93 МиБ` | `28,30 МиБ` | 50 МП (`8688×5792`), **без IFD1** (принудительное полное декодирование) | `0 0 0` |
+| `heavy_raws/` | 100 | `2 828,57 МиБ` | `28,29 МиБ` | Многослойные DNG (превью `640px` + `4K` + сырые данные CFA 24 МиБ) | `0 0 0` |
+| `heavy_pngs/` | 50 | `900,64 МиБ` | `18,01 МиБ` | 4K (`3840×2160`) высокоэнтропийные RGB PNG | `0 0 0` |
+| `heavy_mp4s/` | 20 | `200,01 МиБ` | `10,00 МиБ` | Видеоролики 1080p ISO BMFF MP4 | `0 0 0` |
+| `flat_tree/` | 1 000 | `667,74 МиБ` | `0,67 МиБ` | Смесь JPEG + DNG в 10 кириллических подпапках (`Поездка_Алтай\кадр 001.jpg`) + 200 пар RAW↔JPEG | `0 0 0` |
+| `tracks/` | 5 | `4,87 МиБ` | `0,97 МиБ` | 5 треков GPX 1.1 (`50 000` точек с частотой 1 Гц) | — |
+| **Итого** | **1 295** | **`6 415,48 МиБ` (`6,26 ГиБ`)** | — | **Все 6 образцов форматов: 0 ошибок, 0 предупреждений, 0 замечаний** | **`0 0 0`** |
 
 ---
 
-## 3. GeoSetter 3.5.3 Empirical Tag Contract
+## 3. Проверка совместимости тегов с GeoSetter 3.5.3
 
-Verified live against GeoSetter 3.5.3's bundled `ExifTool 10.96` and `.ExifTool_config`:
+Проверено вживую на локальном `ExifTool 10.96` и файле `.ExifTool_config` из установки GeoSetter 3.5.3:
 
-| Check | Result | Verification Detail |
+| Проверка | Статус | Подробности проверки |
 | :--- | :---: | :--- |
-| GeoRustSetter → GeoSetter `XMP-geosetter:ForeignKeys` | **PASS** | GeoSetter 10.96 read back `geonames:2659994` |
-| GeoRustSetter → GeoSetter GPS coordinates | **PASS** | Exact coordinate round-trip verified |
-| GeoRustSetter → GeoSetter `MakerNotes` integrity | **PASS** | `Canon:OwnerName = "GeoRustSetter Bench 001"` preserved intact |
-| GeoSetter → GeoRustSetter `XMP-geosetter:ForeignKeys` | **PASS** | GeoRustSetter read back `["geosetter_roundtrip_key_42"]` |
-| `ExifTool 13.72 -validate` on round-trip file | **`0 0 0`** | 0 errors, 0 warnings, 0 minor warnings |
+| GeoRustSetter → GeoSetter `XMP-geosetter:ForeignKeys` | **ПРОЙДЕНО** | GeoSetter 10.96 корректно прочитал `geonames:2659994` |
+| GeoRustSetter → GeoSetter координаты GPS | **ПРОЙДЕНО** | Точное двустороннее совпадение координат |
+| GeoRustSetter → GeoSetter целостность `MakerNotes` | **ПРОЙДЕНО** | `Canon:OwnerName = "GeoRustSetter Bench 001"` сохранён полностью |
+| GeoSetter → GeoRustSetter `XMP-geosetter:ForeignKeys` | **ПРОЙДЕНО** | GeoRustSetter прочитал обратно `["geosetter_roundtrip_key_42"]` |
+| `ExifTool 13.72 -validate` на файле после обмена | **`0 0 0`** | 0 ошибок, 0 предупреждений, 0 мелких замечаний |
 
 ---
 
-## 4. B1 — Cold Metadata Scanning & Thumbnail Generation
+## 4. B1 — Холодное чтение метаданных и построение миниатюр
 
-### B1a. Cold Scan: 220 Heavy Files (`4,642.22 MiB` / `4.53 GiB`)
-*(100 × 24 MP JPEG + 20 × 50 MP JPEG + 100 × 28 MiB DNG)*
+### B1a. Холодное чтение: 220 тяжёлых файлов (`4 642,22 МиБ` / `4,53 ГиБ`)
+*(100 × 24 МП JPEG + 20 × 50 МП JPEG + 100 × 28 МиБ DNG)*
 
-| Engine | Wall Time | Throughput | Effective Scan Rate | Warnings | Speedup |
+| Движок | Время | Скорость (файлы) | Эффективный поток | Предупреждения | Ускорение |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| GeoSetter ExifTool 10.96 (cold batch) | `1,535.19 ms` | `143.3 files/s` | `3,023.9 MB/s` | 0 | `1.0×` |
-| ExifTool 13.72 (cold batch) | `1,644.11 ms` | `133.8 files/s` | `2,823.6 MB/s` | 0 | `0.9×` |
-| ExifTool 13.72 (`-stay_open` warm) | `1,505.73 ms` | `146.1 files/s` | `3,083.0 MB/s` | 0 | `1.0×` |
-| **GeoRustSetter (12-thread header-only `nom-exif`)** | **`9.22 ms`** | **`23,853.9 files/s`** | **`503,342.2 MB/s`** | **0** | **`166.5×`** vs 10.96 (`163.3×` vs 13.72 warm) |
+| GeoSetter ExifTool 10.96 (холодная пачка) | `1 535,19 мс` | `143,3 файл/с` | `3 023,9 МБ/с` | 0 | `1,0×` |
+| ExifTool 13.72 (холодная пачка) | `1 644,11 мс` | `133,8 файл/с` | `2 823,6 МБ/с` | 0 | `0,9×` |
+| ExifTool 13.72 (`-stay_open` прогретый) | `1 505,73 мс` | `146,1 файл/с` | `3 083,0 МБ/с` | 0 | `1,0×` |
+| **GeoRustSetter (12 потоков, только заголовки `nom-exif`)** | **`9,22 мс`** | **`23 853,9 файл/с`** | **`503 342,2 МБ/с`** | **0** | **`166,5×`** к 10.96 (`163,3×` к 13.72) |
 
-### B1b. Cold Scan: 1,000 Recursive Cyrillic Files (`667.74 MiB`)
+### B1b. Холодное чтение: 1 000 файлов в кириллических подпапках (`667,74 МиБ`)
 
-| Engine | Wall Time | Throughput | Effective Scan Rate | Warnings | Speedup |
+| Движок | Время | Скорость (файлы) | Эффективный поток | Предупреждения | Ускорение |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| GeoSetter ExifTool 10.96 (cold batch) | `4,741.53 ms` | `210.9 files/s` | `140.8 MB/s` | 0 | `1.0×` |
-| ExifTool 13.72 (cold batch) | `6,236.56 ms` | `160.3 files/s` | `107.1 MB/s` | 0 | `0.8×` |
-| ExifTool 13.72 (`-stay_open` warm) | `6,104.79 ms` | `163.8 files/s` | `109.4 MB/s` | 0 | `0.8×` |
-| **GeoRustSetter (12-thread header-only `nom-exif`)** | **`37.76 ms`** | **`26,482.6 files/s`** | **`17,683.4 MB/s`** | **0** | **`125.6×`** vs 10.96 (`161.7×` vs 13.72 warm) |
+| GeoSetter ExifTool 10.96 (холодная пачка) | `4 741,53 мс` | `210,9 файл/с` | `140,8 МБ/с` | 0 | `1,0×` |
+| ExifTool 13.72 (холодная пачка) | `6 236,56 мс` | `160,3 файл/с` | `107,1 МБ/с` | 0 | `0,8×` |
+| ExifTool 13.72 (`-stay_open` прогретый) | `6 104,79 мс` | `163,8 файл/с` | `109,4 МБ/с` | 0 | `0,8×` |
+| **GeoRustSetter (12 потоков, только заголовки `nom-exif`)** | **`37,76 мс`** | **`26 482,6 файл/с`** | **`17 683,4 МБ/с`** | **0** | **`125,6×`** к 10.96 (`161,7×` к 13.72) |
 
-### B1c. Thumbnail Pipeline: 220 Heavy Files (Grid `320px` & Preview `1920px`)
+### B1c. Конвейер миниатюр: 220 тяжёлых файлов (сетка `320px` и просмотр `1920px`)
 
-| Pipeline Mode | Files | Wall Time | Throughput | Source Breakdown | Speedup vs 1T |
+| Режим | Файлов | Время | Скорость | Откуда взяты миниатюры | Ускорение к 1 потоку |
 | :--- | ---: | ---: | ---: | :--- | ---: |
-| Single-thread full decode baseline (all 220) | 220 | `45,510.83 ms` | `4.8 thumbs/s` | 220 full decode *(24MP: `24.42 s`, 50MP: `10.01 s`, DNG: `11.08 s`)* | `1.0×` |
-| **GeoRustSetter 12T Cold Grid (`320px`)** | **220** | **`1,221.96 ms`** | **`180.0 thumbs/s`** | 100 IFD1 + 100 RAW preview + 20 full decode (0 failed) | **`37.2×`** |
-| &nbsp;&nbsp;↳ `heavy_jpegs` (24 MP, IFD1 peek) | 100 | `14.10 ms` | `7,093.7 thumbs/s` | 100 IFD1 | `1,732.6×` |
-| &nbsp;&nbsp;↳ `heavy_raws` (28 MiB DNG, embedded preview) | 100 | `51.26 ms` | `1,950.7 thumbs/s` | 100 RAW preview | `216.1×` |
-| &nbsp;&nbsp;↳ `ultra_jpegs` (50 MP, no IFD1, AVX2 decode) | 20 | `837.73 ms` | `23.9 thumbs/s` | 20 full decode | `11.9×` |
-| **GeoRustSetter 12T Cold Preview (`1920px`)** | **220** | **`7,983.30 ms`** | **`27.6 thumbs/s`** | 100 RAW preview + 120 full decode | `5.7×` |
-| **GeoRustSetter Warm `redb` Disk Cache (`320px`)** | **220** | **`6.52 ms`** | **`33,742.8 thumbs/s`** | 220 disk cache hits | **`6,980.3×`** |
-| **GeoRustSetter Warm RAM LRU Cache (`320px`)** | **220** | **`4.03 ms`** | **`54,554.0 thumbs/s`** | 220 RAM hits | **`11,285.4×`** |
+| База: 1 поток, полное декодирование (все 220) | 220 | `45 510,83 мс` | `4,8 шт/с` | 220 полных декодирований *(24 МП: `24,42 с`, 50 МП: `10,01 с`, DNG: `11,08 с`)* | `1,0×` |
+| **GeoRustSetter 12 потоков, холодная сетка (`320px`)** | **220** | **`1 221,96 мс`** | **`180,0 шт/с`** | 100 IFD1 + 100 превью RAW + 20 полных декодирований (0 сбоев) | **`37,2×`** |
+| &nbsp;&nbsp;↳ `heavy_jpegs` (24 МП, быстрый захват IFD1) | 100 | `14,10 мс` | `7 093,7 шт/с` | 100 IFD1 | `1 732,6×` |
+| &nbsp;&nbsp;↳ `heavy_raws` (28 МиБ DNG, встроенное превью) | 100 | `51,26 мс` | `1 950,7 шт/с` | 100 превью RAW | `216,1×` |
+| &nbsp;&nbsp;↳ `ultra_jpegs` (50 МП без IFD1, AVX2-декод) | 20 | `837,73 мс` | `23,9 шт/с` | 20 полных декодирований | `11,9×` |
+| **GeoRustSetter 12 потоков, холодное превью (`1920px`)** | **220** | **`7 983,30 мс`** | **`27,6 шт/с`** | 100 превью RAW + 120 полных декодирований | `5,7×` |
+| **GeoRustSetter тёплый дисковый кэш `redb` (`320px`)** | **220** | **`6,52 мс`** | **`33 742,8 шт/с`** | 220 попаданий с диска | **`6 980,3×`** |
+| **GeoRustSetter тёплый кэш в ОЗУ (`320px`)** | **220** | **`4,03 мс`** | **`54 554,0 шт/с`** | 220 попаданий из ОЗУ | **`11 285,4×`** |
 
 ---
 
-## 5. B2 — Rapid 1920px Lightbox Scrubbing (100 Heavy Files)
+## 5. B2 — Быстрое перелистывание крупных превью 1920px (100 тяжёлых файлов)
 
-*(Mixed 100-file sequence: 40 × 24 MP JPEG + 20 × 50 MP JPEG + 40 × 28 MiB DNG)*
+*(Смешанная серия из 100 кадров: 40 × 24 МП JPEG + 20 × 50 МП JPEG + 40 × 28 МиБ DNG)*
 
-| Mode | Total Wall Time | Sustained FPS | Min | p50 | p95 | p99 | Max |
+| Режим | Общее время | Средняя частота | Мин | p50 | p95 | p99 | Макс |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cold sequential (single-shot) | `21,092.71 ms` | `4.74 FPS` | `112.15 ms` | `226.33 ms` | `362.07 ms` | `366.02 ms` | `368.86 ms` |
-| &nbsp;&nbsp;↳ 24 MP JPEG (n=40) | `9,243.85 ms` | `4.33 FPS` | `220.69 ms` | `230.99 ms` | `242.18 ms` | `246.66 ms` | `246.66 ms` |
-| &nbsp;&nbsp;↳ 50 MP JPEG (n=20) | `7,156.06 ms` | `2.79 FPS` | `345.99 ms` | `357.86 ms` | `366.02 ms` | `368.86 ms` | `368.86 ms` |
-| &nbsp;&nbsp;↳ 28 MiB DNG 4K preview (n=40) | `4,692.61 ms` | `8.52 FPS` | `112.15 ms` | `117.58 ms` | `121.25 ms` | `121.93 ms` | `121.93 ms` |
-| **Cold 12T Parallel Prewarm** | **`3,894.99 ms`** | **`25.67 FPS`** | — | `38.95 ms` *(mean)* | — | — | — |
-| **Warm `redb` Disk Cache** | **`64.53 ms`** | **`1,549.6 FPS`** | `0.50 ms` | **`0.62 ms`** | **`0.78 ms`** | **`1.07 ms`** | `1.14 ms` |
-| **Warm RAM LRU Cache** | **`1.97 ms`** | **`50,727.9 FPS`** | `0.017 ms` | **`0.018 ms`** | **`0.027 ms`** | **`0.031 ms`** | `0.082 ms` |
+| Холодное последовательное чтение | `21 092,71 мс` | `4,74 к/с` | `112,15 мс` | `226,33 мс` | `362,07 мс` | `366,02 мс` | `368,86 мс` |
+| &nbsp;&nbsp;↳ 24 МП JPEG (n=40) | `9 243,85 мс` | `4,33 к/с` | `220,69 мс` | `230,99 мс` | `242,18 мс` | `246,66 мс` | `246,66 мс` |
+| &nbsp;&nbsp;↳ 50 МП JPEG (n=20) | `7 156,06 мс` | `2,79 к/с` | `345,99 мс` | `357,86 мс` | `366,02 мс` | `368,86 мс` | `368,86 мс` |
+| &nbsp;&nbsp;↳ 28 МиБ DNG, 4K-превью (n=40) | `4 692,61 мс` | `8,52 к/с` | `112,15 мс` | `117,58 мс` | `121,25 мс` | `121,93 мс` | `121,93 мс` |
+| **Холодный прогрев в 12 потоков** | **`3 894,99 мс`** | **`25,67 к/с`** | — | `38,95 мс` *(средн.)* | — | — | — |
+| **Тёплый дисковый кэш `redb`** | **`64,53 мс`** | **`1 549,6 к/с`** | `0,50 мс` | **`0,62 мс`** | **`0,78 мс`** | **`1,07 мс`** | `1,14 мс` |
+| **Тёплый кэш в ОЗУ (LRU)** | **`1,97 мс`** | **`50 727,9 к/с`** | `0,017 мс` | **`0,018 мс`** | **`0,027 мс`** | **`0,031 мс`** | `0,082 мс` |
 
 ---
 
-## 6. B3 — Warm Catalog Reopen & 10,000-Photo Spatial Index
+## 6. B3 — Повторное открытие папки и пространственный индекс на 10 000 фото
 
-*(SQLite WAL + R-Tree spatial index)*
+*(Локальная база SQLite WAL + пространственный индекс R-Tree)*
 
-| Operation | Scale | Wall Time | Result / Comparison |
+| Операция | Объём | Время | Результат / сравнение |
 | :--- | ---: | ---: | :--- |
-| Cold scan + SQLite bulk upsert | 1,000 files | `38.14 ms` + `18.97 ms` | Initial indexing of `flat_tree` |
-| **Warm folder reopen total** | **1,000 files** | **`4.11 ms`** | `walk+stat 1.77 ms` + `delta 0.38 ms` + `query 1.96 ms` (**`1,154.4×`** vs ET 10.96 rescan) |
-| Multi-facet filter (`180` hits) | 1,000 files | `0.37 ms` | Combined GPS + camera + text filter |
-| R-Tree nearby 50 km (`140` hits) | 1,000 files | `0.97 ms` | Bounding box + Haversine exact filter |
-| Bulk upsert | 10,000 photos | `213.65 ms` | Full catalog ingest |
-| **Warm delta check** | **10,000 photos** | **`2.46 ms`** | Unchanged `mtime + size` skip |
-| **Warm folder reload** | **10,000 photos** | **`16.40 ms`** | Full folder query back to UI |
-| Multi-facet filter (`1,000` hits) | 10,000 photos | `2.10 ms` | Indexed SQLite query |
-| R-Tree viewport bbox (`850` hits) | 10,000 photos | `2.84 ms` | Map pin viewport query |
-| R-Tree nearby 50 km (`150` hits) | 10,000 photos | `6.83 ms` | Radius search across 10k records |
+| Холодное чтение + пакетная запись в SQLite | 1 000 файлов | `38,14 мс` + `18,97 мс` | Первичная индексация `flat_tree` |
+| **Повторное открытие папки целиком** | **1 000 файлов** | **`4,11 мс`** | `обход+stat 1,77 мс` + `сверка изменений 0,38 мс` + `выборка 1,96 мс` (**`1 154,4×`** к ET 10.96) |
+| Многоуровневый фильтр (`180` совпадений) | 1 000 файлов | `0,37 мс` | Одновременный фильтр по GPS, камере и тексту |
+| Поиск в радиусе 50 км по R-Tree (`140` совпадений) | 1 000 файлов | `0,97 мс` | Прямоугольник R-Tree + точная формула гаверсинусов |
+| Пакетная запись в базу | 10 000 фото | `213,65 мс` | Полная загрузка каталога |
+| **Проверка изменений (дельта)** | **10 000 фото** | **`2,46 мс`** | Пропуск неизменённых файлов по дате и размеру |
+| **Повторная загрузка папки в интерфейс** | **10 000 фото** | **`16,40 мс`** | Полная выборка папки для отображения |
+| Многоуровневый фильтр (`1 000` совпадений) | 10 000 фото | `2,10 мс` | Индексированный запрос SQLite |
+| Выборка меток видимой области карты (`850` точек) | 10 000 фото | `2,84 мс` | Запрос границ экрана по R-Tree |
+| Поиск в радиусе 50 км (`150` совпадений) | 10 000 фото | `6,83 мс` | Пространственный поиск по 10 000 записей |
 
 ---
 
-## 7. B4 — Batch Metadata Writing (JPEG, DNG RAW, PNG, MP4)
+## 7. B4 — Пакетная запись метаданных (JPEG, DNG RAW, PNG, MP4)
 
-Every test writes a complete real-world payload: **GPS lat/lon/alt + Heading + 5 IPTC/XMP location fields + 3 keywords + GeoSetter `ForeignKeys`**, then verifies untouched pixel/media streams and runs `ExifTool 13.72 -validate`.
+Каждый замер записывает полный рабочий набор тегов: **широту/долготу/высоту GPS + азимут + 5 полей адреса IPTC/XMP + 3 ключевых слова + ключи `ForeignKeys` GeoSetter**, после чего программно проверяет неизменность пикселей/видеопотока и запускает `ExifTool 13.72 -validate`.
 
-### B4a. 100 × 24 MP JPEGs (`1,247.8 MiB`, Canon `MakerNotes` Preserved)
+### B4a. 100 × 24 МП JPEG (`1 247,8 МиБ`, сохранение Canon `MakerNotes`)
 
-| Engine | Files | Wall Time | Files/s | Disk Written | Write Speed | Pixels Identical | `ET 13.72 -validate` | Speedup vs 10.96 Batch |
+| Движок | Файлов | Время | Файл/с | Записано на диск | Скорость записи | Пиксели 1-в-1 | `ET 13.72 -validate` | Ускорение к пачке 10.96 |
 | :--- | ---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: |
-| GeoSetter ExifTool 10.96 *(per-file spawn, n=10 measured)* | 10 *(100 proj.)* | `4,447.29 ms` *(`44,472.9 ms` proj.)* | `2.25` | `124.5 MiB` *(n=10)* | `28.0 MB/s` | — | — | `0.12×` |
-| GeoSetter ExifTool 10.96 (cold batch) | 100 | `5,286.21 ms` | `18.92` | `1,247.87 MiB` | `236.1 MB/s` | — | — | `1.0×` |
-| ExifTool 13.72 (`-stay_open`, 1 worker) | 100 | `4,962.93 ms` | `20.15` | `1,247.85 MiB` | `251.4 MB/s` | — | — | `1.1×` |
-| ExifTool 13.72 (`-stay_open`, 4-worker pool) | 100 | `1,847.31 ms` | `54.13` | `1,247.85 MiB` | `675.5 MB/s` | — | — | `2.9×` |
-| **GeoRustSetter `SurgicalSegmentSplice` (12T Rust)** | **100** | **`593.49 ms`** | **`168.50`** | `1,247.79 MiB` | **`2,102.5 MB/s`** | **`100/100`** | **`5/5` = `0 0 0`** | **`8.9×`** (`74.9×` vs per-file) |
-| **GeoRustSetter `InPlaceXmpIfFits` (12T Rust)** | **100** | **`434.86 ms`** | **`229.96`** | **`1.32 MiB`** (**`946×` less**) | `3.0 MB/s` | **`100/100`** | **`3/3` = `0 0 0`** | **`12.2×`** (`102.3×` vs per-file) |
+| GeoSetter ExifTool 10.96 *(поштучный запуск, замерено n=10)* | 10 *(прогноз 100)* | `4 447,29 мс` *(`44 472,9 мс` прогн.)* | `2,25` | `124,5 МиБ` *(n=10)* | `28,0 МБ/с` | — | — | `0,12×` |
+| GeoSetter ExifTool 10.96 (холодная пачка) | 100 | `5 286,21 мс` | `18,92` | `1 247,87 МиБ` | `236,1 МБ/с` | — | — | `1,0×` |
+| ExifTool 13.72 (`-stay_open`, 1 поток) | 100 | `4 962,93 мс` | `20,15` | `1 247,85 МиБ` | `251,4 МБ/с` | — | — | `1,1×` |
+| ExifTool 13.72 (`-stay_open`, пул 4 потока) | 100 | `1 847,31 мс` | `54,13` | `1 247,85 МиБ` | `675,5 МБ/с` | — | — | `2,9×` |
+| **GeoRustSetter `SurgicalSegmentSplice` (12 потоков Rust)** | **100** | **`593,49 мс`** | **`168,50`** | `1 247,79 МиБ` | **`2 102,5 МБ/с`** | **`100/100`** | **`5/5` = `0 0 0`** | **`8,9×`** (`74,9×` к поштучному) |
+| **GeoRustSetter `InPlaceXmpIfFits` (12 потоков Rust)** | **100** | **`434,86 мс`** | **`229,96`** | **`1,32 МиБ`** (**в `946×` меньше**) | `3,0 МБ/с` | **`100/100`** | **`3/3` = `0 0 0`** | **`12,2×`** (`102,3×` к поштучному) |
 
-### B4b. 100 × 28 MiB DNG RAWs (`2,828.6 MiB`)
+### B4b. 100 × 28 МиБ DNG RAW (`2 828,6 МиБ`)
 
-| Engine | Files | Wall Time | Files/s | Disk Written | `ET 13.72 -validate` | Speedup / SSD Wear |
+| Движок | Файлов | Время | Файл/с | Записано на диск | `ET 13.72 -validate` | Ускорение и ресурс SSD |
 | :--- | ---: | ---: | ---: | ---: | :---: | :--- |
-| GeoSetter ExifTool 10.96 (embedded DNG batch) | 100 | `7,900.37 ms` | `12.66` | `2,828.99 MiB` | — | `1.0×` baseline |
-| GeoRustSetter optional embedded `ExifTool 13.72` (4-worker pool) | 100 | `6,420.50 ms` | `15.58` | `2,828.97 MiB` | `0 0 0` | `1.23×` (when direct RAW embed is requested) |
-| **GeoRustSetter `.xmp` Sidecar (12T pure Rust)** | **100** | **`62.84 ms`** | **`1,591.30`** | **`0.123 MiB`** | — *(0 RAW bytes touched)* | **`125.7×` faster · `23,049×` less NVMe wear** |
+| GeoSetter ExifTool 10.96 (перезапись DNG пачкой) | 100 | `7 900,37 мс` | `12,66` | `2 828,99 МиБ` | — | `1,0×` база |
+| GeoRustSetter встроенная запись RAW (`ExifTool 13.72`, пул 4 потока) | 100 | `6 420,50 мс` | `15,58` | `2 828,97 МиБ` | `0 0 0` | `1,23×` (опциональный режим прямой записи в RAW) |
+| **GeoRustSetter внешние `.xmp` (12 потоков, чистый Rust)** | **100** | **`62,84 мс`** | **`1 591,30`** | **`0,123 МиБ`** | — *(0 байт RAW изменено)* | **в `125,7×` быстрее · в `23 049×` меньше записи на NVMe** |
 
-### B4c. 50 × 4K RGB PNGs (`900.6 MiB`)
+### B4c. 50 × 4K RGB PNG (`900,6 МиБ`)
 
-| Engine | Files | Wall Time | Files/s | Disk Written | Write Speed | `IDAT` Identical | `ET 13.72 -validate` | Speedup |
+| Движок | Файлов | Время | Файл/с | Записано на диск | Скорость записи | `IDAT` 1-в-1 | `ET 13.72 -validate` | Ускорение |
 | :--- | ---: | ---: | ---: | ---: | ---: | :---: | :---: | ---: |
-| GeoSetter ExifTool 10.96 (cold batch) | 50 | `3,145.21 ms` | `15.90` | `900.74 MiB` | `286.4 MB/s` | — | — | `1.0×` |
-| ExifTool 13.72 (`-stay_open`, 1 worker) | 50 | `2,861.14 ms` | `17.48` | `900.73 MiB` | `314.8 MB/s` | — | — | `1.1×` |
-| **GeoRustSetter Lossless PNG Writer (12T Rust)** | **50** | **`223.21 ms`** | **`224.00`** | `900.72 MiB` | **`4,035.2 MB/s`** | **`50/50`** | **`3/3` = `0 0 0`** | **`14.1×`** vs 10.96 (`12.8×` vs 13.72) |
+| GeoSetter ExifTool 10.96 (холодная пачка) | 50 | `3 145,21 мс` | `15,90` | `900,74 МиБ` | `286,4 МБ/с` | — | — | `1,0×` |
+| ExifTool 13.72 (`-stay_open`, 1 поток) | 50 | `2 861,14 мс` | `17,48` | `900,73 МиБ` | `314,8 МБ/с` | — | — | `1,1×` |
+| **GeoRustSetter без потерь PNG (12 потоков Rust)** | **50** | **`223,21 мс`** | **`224,00`** | `900,72 МиБ` | **`4 035,2 МБ/с`** | **`50/50`** | **`3/3` = `0 0 0`** | **`14,1×`** к 10.96 (`12,8×` к 13.72) |
 
-### B4d. 20 × 10 MiB 1080p MP4 Clips (`200.0 MiB`)
+### B4d. 20 × 10 МиБ 1080p MP4 (`200,0 МиБ`)
 
-| Engine | Files | Wall Time | Files/s | Disk Written | `mdat` Identical | `ET 13.72 -validate` | Speedup / SSD Wear |
+| Движок | Файлов | Время | Файл/с | Записано на диск | `mdat` 1-в-1 | `ET 13.72 -validate` | Ускорение и ресурс SSD |
 | :--- | ---: | ---: | ---: | ---: | :---: | :---: | :--- |
-| GeoSetter ExifTool 10.96 (cold batch) | 20 | `1,051.95 ms` | `19.01` | `200.07 MiB` | — | — | `1.0×` baseline |
-| ExifTool 13.72 (`-stay_open`, 1 worker) | 20 | `924.18 ms` | `21.64` | `200.08 MiB` | — | — | `1.14×` |
-| **GeoRustSetter Pure-Rust Lossless MP4 Writer (12T)** | **20** | **`97.36 ms`** | **`205.43`** | **`0.040 MiB`** | **`20/20`** | **`2/2` = `0 0 0`** | **`10.8×`** vs 10.96 (`9.5×` vs 13.72) · **`5,017×` less NVMe wear** |
+| GeoSetter ExifTool 10.96 (холодная пачка) | 20 | `1 051,95 мс` | `19,01` | `200,07 МиБ` | — | — | `1,0×` база |
+| ExifTool 13.72 (`-stay_open`, 1 поток) | 20 | `924,18 мс` | `21,64` | `200,08 МиБ` | — | — | `1,14×` |
+| **GeoRustSetter без потерь MP4 (12 потоков Rust)** | **20** | **`97,36 мс`** | **`205,43`** | **`0,040 МиБ`** | **`20/20`** | **`2/2` = `0 0 0`** | **`10,8×`** к 10.96 (`9,5×` к 13.72) · **в `5 017×` меньше записи на NVMe** |
 
 ---
 
-## 8. B5 — GPX Track Parsing, Synchronization & 50,000-Pin Clustering
+## 8. B5 — Разбор треков GPX, синхронизация и группировка 50 000 меток
 
-| Operation | Workload | Wall Time | Rate / Output | Legacy Context |
+| Операция | Объём | Время | Скорость / результат | Контекст классических программ |
 | :--- | :--- | ---: | :--- | :--- |
-| GPX 1.1 parse | 5 files, `50,000` 1 Hz points | **`7.89 ms`** | `6.33M pts/s` | GeoSetter hard cap: `MaxVisiblePoints = 2,500` |
-| Douglas-Peucker simplification | `50,000 → 565` points | **`1.85 ms`** | `88.5×` point reduction | Keeps full shape at 120 FPS |
-| Timestamp photo sync | `1,000` photos vs `50,000` pts | **`0.55 ms`** | `1.80M photos/s` (`1,000/1,000` matched) | Exact 1 Hz alignment (`0` interpolated) |
-| Viewport clustering (zoom 3) | `50,000` pins | **`0.66 ms`** | `5` clusters | **20×** above GeoSetter's cap in `<1 ms` |
-| Viewport clustering (zoom 8) | `50,000` pins | **`0.60 ms`** | `8` clusters | Instant zoom response |
+| Разбор GPX 1.1 | 5 файлов, `50 000` точек 1 Гц | **`7,89 мс`** | `6,33 млн точек/с` | Жёсткий лимит GeoSetter: `MaxVisiblePoints = 2 500` |
+| Упрощение Дугласа — Пекера | `50 000 → 565` точек | **`1,85 мс`** | Сокращение в `88,5×` | Сохраняет геометрию линии на 120 к/с |
+| Привязка фото по времени | `1 000` фото к `50 000` точкам | **`0,55 мс`** | `1,80 млн фото/с` (`1 000/1 000` совпало) | Точное совпадение 1 Гц (`0` интерполяций) |
+| Группировка меток (масштаб 3) | `50 000` меток | **`0,66 мс`** | `5` групп | В **20×** выше потолка GeoSetter за `<1 мс` |
+| Группировка меток (масштаб 8) | `50 000` меток | **`0,60 мс`** | `8` групп | Мгновенный отклик при приближении |
 
 ---
 
-## 9. B6 — Offline Reverse Geocoding, SRTM3 Elevation & Parallel Buddy Sync
+## 9. B6 — Геокодирование без интернета, высоты SRTM3 и синхронизация пар RAW↔JPEG
 
-| Operation | Engine / Dataset | Wall Time | Latency / Throughput | Notes |
+| Операция | Движок / база | Время | Задержка / скорость | Примечания |
 | :--- | :--- | ---: | ---: | :--- |
-| Build `.grsgeo` spatial index | 70,308 GeoNames cities (`5.14 MiB` cache) | `41.74 ms` | One-time build | Cold `.grsgeo` load: **`16.29 ms`** |
-| **Offline reverse geocode (200 worldwide coords)** | **3D ECEF KD-tree (sequential)** | **`0.061 ms`** | **`0.30 µs/query`** | `200/200` hits across 10 continents/regions |
-| Offline reverse geocode (200 coords, 12T batch) | 3D ECEF KD-tree (`rayon`) | `0.095 ms` | `0.47 µs/query` | Thread wakeup exceeds 61 µs work at `n=200` |
-| Online reverse geocode probe (3 live calls) | `nominatim.openstreetmap.org` (HTTP 200) | `349.27 ms` (n=3) | **`116.42 ms/query`** avg | `151.99 / 98.31 / 98.97 ms`; public 1 req/s cap ≈ `200 s` for 200 coords |
-| **Offline SRTM3 elevation (200 coords)** | **`mmap` `.hgt` tiles** | **`0.012 ms`** | **`0.059 µs/query`** | Zero network I/O |
-| GeoNames elevation fallback (200 coords) | In-memory city elevation | `0.073 ms` | `0.37 µs/query` | Automatic fallback when SRTM tile absent |
-| **Parallel RAW ↔ JPEG Buddy Sync** | **200 pairs across 5 Cyrillic folders** | **`1,125.71 ms`** | **`177.7 pairs/s`** | `200/200` matched & updated, `0` failed |
+| Сборка индекса `.grsgeo` | 70 308 городов GeoNames (кэш `5,14 МиБ`) | `41,74 мс` | Разовая сборка | Холодная загрузка `.grsgeo`: **`16,29 мс`** |
+| **Офлайн-геокодирование (200 мировых координат)** | **3D ECEF KD-дерево (1 поток)** | **`0,061 мс`** | **`0,30 мкс/запрос`** | `200/200` попаданий по 10 регионам мира |
+| Офлайн-геокодирование (200 координат, 12 потоков) | 3D ECEF KD-дерево (`rayon`) | `0,095 мс` | `0,47 мкс/запрос` | Пробуждение потоков тяжелее 61 мкс вычислений на `n=200` |
+| Сетевая проверка (3 живых запроса) | `nominatim.openstreetmap.org` (HTTP 200) | `349,27 мс` (n=3) | **`116,42 мс/запрос`** средн. | `151,99 / 98,31 / 98,97 мс`; лимит 1 запрос/с ≈ `200 с` на 200 фото |
+| **Высоты SRTM3 без сети (200 координат)** | **Квадраты `.hgt` через `mmap`** | **`0,012 мс`** | **`0,059 мкс/запрос`** | Ноль сетевых запросов |
+| Запасная высота из GeoNames (200 координат) | Высота ближайшего города в памяти | `0,073 мс` | `0,37 мкс/запрос` | Автоматически срабатывает при отсутствии квадрата SRTM |
+| **Параллельная синхронизация пар RAW ↔ JPEG** | **200 пар в 5 кириллических папках** | **`1 125,71 мс`** | **`177,7 пар/с`** | `200/200` найдено и обновлено, `0` сбоев |
 
 ---
 
-## 10. Honest Measurement Notes
+## 10. Честные замечания к замерам
 
-1. **Windows Defender (`WdFilter.sys`) and `InPlaceXmpIfFits`:** In this final run, `InPlaceXmpIfFits` finished in **`434.86 ms`** vs **`593.49 ms`** for `SurgicalSegmentSplice` while writing **`946×` less data** to the NVMe (`1.32 MiB` vs `1,247.79 MiB`). Note that on Windows 11 with real-time protection active, `WdFilter.sys` scans each modified 12.5 MB file synchronously on `CloseHandle`; in earlier runs on freshly copied Temp files, Defender added ~100–150 ms of wall-time variance to in-place writes even though actual disk wear stayed `946×` lower.
-2. **Per-File ExifTool Projection:** `GeoSetter ExifTool 10.96 (per-file cold spawn)` was measured over `n=10` individual spawns (`4,447.29 ms`, `2.25 files/s`) and linearly projected to `100` files (`44,472.91 ms`) to avoid stalling the suite for 45 seconds. All other rows in B1–B6 are 100% directly measured on the full batch size.
-3. **Sequential vs Parallel KD-Tree at `n=200`:** Because resolving 200 coordinates in a cache-resident KD-tree takes only `60.9 µs` on a single core, dispatching across 12 `rayon` threads takes `94.6 µs` due to thread wakeup overhead. Parallel batching wins automatically once batches grow into the thousands.
-4. **B5 Exact 1 Hz Timestamps:** The generated 1 Hz GPX tracks align to exact 1-second EXIF capture timestamps (`photos_matched = 1,000`, `photos_interpolated = 0`). Interpolation math is verified separately in unit tests.
-5. **Live Online Geocoder Probes:** Nominatim was probed live across 3 coordinates (Lausanne `151.99 ms`, Tokyo `98.31 ms`, Sydney `98.97 ms`) to respect public rate limits rather than hammering 200 requests. Under Nominatim's 1 req/s usage policy, 200 queries take ~200 seconds; under GeoSetter's shared GeoNames account, bulk batches hit the 1,000 credits/hour quota wall.
+1. **Windows Defender (`WdFilter.sys`) и запись на месте (`InPlaceXmpIfFits`):** В финальном прогоне запись на месте завершилась за **`434,86 мс`** против **`593,49 мс`** у полной врезки сегмента, при этом записав на NVMe в **`946×` меньше данных** (`1,32 МиБ` вместо `1 247,79 МиБ`). Важно учитывать: при включённой защите в реальном времени Windows 11 драйвер `WdFilter.sys` синхронно сканирует каждый изменённый файл весом 12,5 МБ при закрытии дескриптора (`CloseHandle`), поэтому в зависимости от прогрева кэша антивируса замеры на свежих временных копиях могут гулять на ~100–150 мс — при том что реальный износ SSD остаётся в `946×` ниже.
+2. **Линейный прогноз для поштучного ExifTool:** Режим `GeoSetter ExifTool 10.96 (поштучный запуск)` реально измерялся на `n=10` файлах (`4 447,29 мс`, `2,25 файл/с`) и линейно масштабирован в 10 раз до `100` файлов (`44 472,91 мс`), чтобы не тормозить весь прогон на 45 секунд. Все остальные строки таблиц B1–B6 измерены напрямую на полном объёме.
+3. **Один поток против 12 потоков KD-дерева на `n=200`:** Поскольку поиск 200 точек в поместившемся в кэш процессора KD-дереве занимает всего `60,9 мкс` на одном ядре, раздача такой крошечной задачи на 12 потоков `rayon` даёт `94,6 мкс` из-за накладных расходов на пробуждение потоков. На тысячах координат параллельный режим автоматически обгоняет последовательный.
+4. **Точные секундные метки в B5:** Сгенерированные 1 Гц треки GPX совпадают с секундными метками съёмки EXIF (`photos_matched = 1 000`, `photos_interpolated = 0`). Математика интерполяции проверяется отдельными тестами.
+5. **Живые запросы к Nominatim:** Чтобы не перегружать публичный сервер 200 запросами, замер выполнен по 3 точкам (Лозанна `151,99 мс`, Токио `98,31 мс`, Сидней `98,97 мс`). По публичным правилам Nominatim (1 запрос в секунду) пакет из 200 фотографий занимает ~200 секунд, а общий аккаунт GeoSetter на GeoNames упирается в квоту 1 000 кредитов в час.
 
 ---
 
-## 11. Reproduce Locally
+## 11. Как повторить замеры на своём ПК
 
 ```powershell
-# 1. Build the release CLI binary
+# 1. Собрать консольную утилиту в релизном режиме
 cargo build --release -p grs-cli
 
-# 2. Generate the 6.26 GiB / 1,295-file benchmark corpus
+# 2. Сгенерировать тестовый набор (6,26 ГиБ / 1 295 файлов)
 .\target\release\georustsetter.exe bench-corpus --out benchmarks\corpus --force
 
-# 3. Run the full B1–B6 head-to-head benchmark suite
+# 3. Запустить все замеры B1–B6 и сохранить результат в JSON
 .\target\release\georustsetter.exe bench-run --corpus benchmarks\corpus --out benchmarks\results.json
 ```
