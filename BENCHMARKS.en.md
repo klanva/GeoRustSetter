@@ -1,4 +1,4 @@
-> **Language / Язык:** [Русский](BENCHMARKS.md) · **English** &nbsp;|&nbsp; [README](README.en.md) · [Changelog](CHANGELOG.en.md)
+[Русский](BENCHMARKS.md) · **English** &nbsp;|&nbsp; [README](README.en.md) &nbsp;|&nbsp; [Changelog](CHANGELOG.en.md)
 
 # GeoRustSetter Benchmarks
 
