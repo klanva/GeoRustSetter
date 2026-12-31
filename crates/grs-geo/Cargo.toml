@@ -1,0 +1,24 @@
+[package]
+name = "grs-geo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+grs-core = { path = "../grs-core" }
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+chrono.workspace = true
+memmap2.workspace = true
+gpx.workspace = true
+kml.workspace = true
+fitparser.workspace = true
+kiddo.workspace = true
+quick-xml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

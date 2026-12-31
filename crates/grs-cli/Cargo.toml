@@ -1,0 +1,26 @@
+[package]
+name = "grs-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "georustsetter"
+path = "src/main.rs"
+
+[dependencies]
+grs-core = { path = "../grs-core" }
+grs-thumb = { path = "../grs-thumb" }
+grs-geo = { path = "../grs-geo" }
+grs-index = { path = "../grs-index" }
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+chrono.workspace = true
+walkdir.workspace = true
+image.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tempfile.workspace = true

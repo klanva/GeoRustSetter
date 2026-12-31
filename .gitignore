@@ -1,0 +1,16 @@
+/target
+/crates/grs-desktop/target
+/ui/node_modules
+/ui/dist
+/benchmarks/corpus
+/benchmarks/tmp
+/data/geonames/cities5000.txt
+/data/geonames/cities500.txt
+/data/geonames/*.zip
+/data/srtm
+*.db
+*.db-wal
+*.db-shm
+*.redb
+.DS_Store
+Thumbs.db

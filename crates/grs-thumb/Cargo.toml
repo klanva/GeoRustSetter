@@ -1,0 +1,25 @@
+[package]
+name = "grs-thumb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+grs-core = { path = "../grs-core" }
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+rayon.workspace = true
+bytes.workspace = true
+blake3.workspace = true
+memmap2.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+rawler.workspace = true
+zune-jpeg.workspace = true
+fast_image_resize.workspace = true
+image.workspace = true
+redb.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

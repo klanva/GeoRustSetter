@@ -1,0 +1,59 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/grs-core",
+    "crates/grs-thumb",
+    "crates/grs-geo",
+    "crates/grs-index",
+    "crates/grs-cli",
+]
+exclude = [
+    "crates/grs-desktop",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+rayon = "1.10"
+bytes = "1.10"
+chrono = { version = "0.4", features = ["serde"] }
+walkdir = "2.5"
+parking_lot = "0.12"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3.19"
+blake3 = "1.8"
+memmap2 = "0.9"
+quick-xml = "0.37"
+nom-exif = "3.8"
+kamadak-exif = "0.6"
+img-parts = "0.4"
+little_exif = "0.6"
+rawler = "0.8"
+zune-jpeg = "0.5"
+fast_image_resize = "6.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff"] }
+redb = "5.0"
+rusqlite = { version = "0.44", features = ["bundled"] }
+gpx = "0.10"
+kml = "0.15"
+fitparser = "0.12"
+kiddo = "6.4"
+clap = { version = "4.5", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.bench]
+inherits = "release"
+strip = false
