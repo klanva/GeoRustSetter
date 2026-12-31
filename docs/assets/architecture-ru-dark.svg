@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 332" width="920" height="332" role="img" aria-label="Старый 32-битный подход против 12-поточного конвейера GeoRustSetter">
+  <defs>
+    <style>
+      .cap { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 700; letter-spacing: 0.05em; }
+      .title { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 600; }
+      .sub { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-weight: 400; }
+      .mono { font-family: 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; }
+    </style>
+    <marker id="arr-old-rd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#71717A"/>
+    </marker>
+    <marker id="arr-new-rd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#38BDF8"/>
+    </marker>
+  </defs>
+
+  <!-- TOP BAND -->
+  <circle cx="23" cy="24" r="4" fill="#EF4444"/>
+  <text x="35" y="28" class="cap" font-size="11.5" fill="#F87171">СТАРЫЙ 32-БИТНЫЙ ПОДХОД</text>
+  <rect x="514" y="12" width="390" height="24" rx="12" fill="#2A1618" stroke="#7F1D1D" stroke-width="1"/>
+  <text x="709" y="28" text-anchor="middle" class="mono" font-size="11" fill="#FCA5A5">1 535 мс чтение · 7 900 мс RAW · 116 мс HTTP</text>
+
+  <g>
+    <rect x="16" y="46" width="160" height="86" rx="10" fill="#161B22" stroke="#3F3F46" stroke-width="1"/>
+    <text x="96" y="71" text-anchor="middle" class="title" font-size="12.5" fill="#E4E4E7">Внешний Perl</text>
+    <text x="96" y="91" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Холодный ExifTool</text>
+    <text x="96" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="#F87171">Тормоза Defender</text>
+
+    <line x1="176" y1="89" x2="195" y2="89" stroke="#71717A" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr-old-rd)"/>
+
+    <rect x="198" y="46" width="160" height="86" rx="10" fill="#161B22" stroke="#3F3F46" stroke-width="1"/>
+    <text x="278" y="71" text-anchor="middle" class="title" font-size="12.5" fill="#E4E4E7">Чтение в 1 поток</text>
+    <text x="278" y="91" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Тянет все 28 МиБ</text>
+    <text x="278" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="#F87171">45,5 с на превью</text>
+
+    <line x1="358" y1="89" x2="377" y2="89" stroke="#71717A" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr-old-rd)"/>
+
+    <rect x="380" y="46" width="160" height="86" rx="10" fill="#161B22" stroke="#3F3F46" stroke-width="1"/>
+    <text x="460" y="71" text-anchor="middle" class="title" font-size="12.5" fill="#E4E4E7">Перезапись всего</text>
+    <text x="460" y="91" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Копирует пиксели</text>
+    <text x="460" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="#F87171">Хлам _original</text>
+
+    <line x1="540" y1="89" x2="559" y2="89" stroke="#71717A" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr-old-rd)"/>
+
+    <rect x="562" y="46" width="160" height="86" rx="10" fill="#161B22" stroke="#3F3F46" stroke-width="1"/>
+    <text x="642" y="71" text-anchor="middle" class="title" font-size="12.5" fill="#E4E4E7">Сеть GeoNames</text>
+    <text x="642" y="91" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Лимит 1 000 в час</text>
+    <text x="642" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="#F87171">Молчит без сети</text>
+
+    <line x1="722" y1="89" x2="741" y2="89" stroke="#71717A" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr-old-rd)"/>
+
+    <rect x="744" y="46" width="160" height="86" rx="10" fill="#161B22" stroke="#3F3F46" stroke-width="1"/>
+    <text x="824" y="71" text-anchor="middle" class="title" font-size="12.5" fill="#E4E4E7">Старый IE в окне</text>
+    <text x="824" y="91" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Потолок 2 500 точек</text>
+    <text x="824" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="#F87171">Вылеты по памяти</text>
+  </g>
+
+  <!-- DIVIDER -->
+  <line x1="16" y1="158" x2="432" y2="158" stroke="#30363D" stroke-width="1"/>
+  <rect x="440" y="147" width="40" height="22" rx="11" fill="#161B22" stroke="#30363D" stroke-width="1"/>
+  <text x="460" y="162" text-anchor="middle" class="mono" font-size="10.5" fill="#A1A1AA">VS</text>
+  <line x1="488" y1="158" x2="904" y2="158" stroke="#30363D" stroke-width="1"/>
+
+  <!-- BOTTOM BAND -->
+  <circle cx="23" cy="196" r="4" fill="#10B981"/>
+  <text x="35" y="200" class="cap" font-size="11.5" fill="#38BDF8">12-ПОТОЧНЫЙ КОНВЕЙЕР GEORUSTSETTER</text>
+  <rect x="514" y="184" width="390" height="24" rx="12" fill="#0C2A22" stroke="#065F46" stroke-width="1"/>
+  <text x="709" y="200" text-anchor="middle" class="mono" font-size="11" fill="#6EE7B7">166× чтение · 125× RAW · 23 049× бережнее SSD</text>
+
+  <g>
+    <rect x="16" y="218" width="160" height="94" rx="10" fill="#161B22" stroke="#0EA5E9" stroke-width="1.3"/>
+    <text x="96" y="244" text-anchor="middle" class="title" font-size="12.5" fill="#F4F4F5">1. Только заголовки</text>
+    <text x="96" y="264" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Стоп до пикселей</text>
+    <text x="96" y="290" text-anchor="middle" class="mono" font-size="11" fill="#38BDF8">9,2 мс (166×)</text>
+
+    <line x1="176" y1="265" x2="195" y2="265" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arr-new-rd)"/>
+
+    <rect x="198" y="218" width="160" height="94" rx="10" fill="#161B22" stroke="#0EA5E9" stroke-width="1.3"/>
+    <text x="278" y="244" text-anchor="middle" class="title" font-size="12.5" fill="#F4F4F5">2. AVX2-миниатюры</text>
+    <text x="278" y="264" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">IFD1 и превью RAW</text>
+    <text x="278" y="290" text-anchor="middle" class="mono" font-size="11" fill="#38BDF8">14–51 мс · 0,62 мс</text>
+
+    <line x1="358" y1="265" x2="377" y2="265" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arr-new-rd)"/>
+
+    <rect x="380" y="218" width="160" height="94" rx="10" fill="#161B22" stroke="#10B981" stroke-width="1.3"/>
+    <text x="460" y="244" text-anchor="middle" class="title" font-size="12.5" fill="#F4F4F5">3. Точечная врезка</text>
+    <text x="460" y="264" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">MakerNotes + .xmp</text>
+    <text x="460" y="290" text-anchor="middle" class="mono" font-size="11" fill="#34D399">0,04–1,3 МиБ запись</text>
+
+    <line x1="540" y1="265" x2="559" y2="265" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arr-new-rd)"/>
+
+    <rect x="562" y="218" width="160" height="94" rx="10" fill="#161B22" stroke="#10B981" stroke-width="1.3"/>
+    <text x="642" y="244" text-anchor="middle" class="title" font-size="12.5" fill="#F4F4F5">4. База в памяти</text>
+    <text x="642" y="264" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">70 308 городов + SRTM</text>
+    <text x="642" y="290" text-anchor="middle" class="mono" font-size="11" fill="#34D399">0,30 мкс · без сети</text>
+
+    <line x1="722" y1="265" x2="741" y2="265" stroke="#38BDF8" stroke-width="1.6" marker-end="url(#arr-new-rd)"/>
+
+    <rect x="744" y="218" width="160" height="94" rx="10" fill="#161B22" stroke="#0EA5E9" stroke-width="1.3"/>
+    <text x="824" y="244" text-anchor="middle" class="title" font-size="12.5" fill="#F4F4F5">5. WebGL2-карта</text>
+    <text x="824" y="264" text-anchor="middle" class="sub" font-size="11" fill="#A1A1AA">Все метки и конус</text>
+    <text x="824" y="290" text-anchor="middle" class="mono" font-size="11" fill="#38BDF8">50 тыс. за 0,66 мс</text>
+  </g>
+</svg>
