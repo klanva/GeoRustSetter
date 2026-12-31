@@ -22,6 +22,8 @@ pub struct FileStat {
     pub path: PathBuf,
     pub file_size: u64,
     pub mtime_ns: i64,
+    #[serde(default)]
+    pub ctime_ns: Option<i64>,
 }
 
 impl FileStat {
@@ -30,6 +32,16 @@ impl FileStat {
             path,
             file_size,
             mtime_ns,
+            ctime_ns: None,
+        }
+    }
+
+    pub fn with_ctime(path: PathBuf, file_size: u64, mtime_ns: i64, ctime_ns: Option<i64>) -> Self {
+        Self {
+            path,
+            file_size,
+            mtime_ns,
+            ctime_ns,
         }
     }
 }
@@ -326,23 +338,24 @@ impl CatalogDb {
         {
             let mut upsert_stmt = tx.prepare_cached(
                 "INSERT INTO photos (
-                    path, dir_path, file_name, file_size, mtime_ns, format, has_sidecar,
+                    path, dir_path, file_name, file_size, mtime_ns, ctime_ns, format, has_sidecar,
                     taken_at, taken_at_unix_ms, has_gps, lat, lon, altitude_m, heading_deg,
                     city, state, country, country_code, sublocation,
                     camera_make, camera_model, rating, caption, keywords_json,
                     search_text_lc, record_json
                 ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-                    ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                    ?15, ?16, ?17, ?18, ?19,
-                    ?20, ?21, ?22, ?23, ?24,
-                    ?25, ?26
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+                    ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                    ?16, ?17, ?18, ?19, ?20,
+                    ?21, ?22, ?23, ?24, ?25,
+                    ?26, ?27
                 )
                 ON CONFLICT(path) DO UPDATE SET
                     dir_path         = excluded.dir_path,
                     file_name        = excluded.file_name,
                     file_size        = excluded.file_size,
                     mtime_ns         = excluded.mtime_ns,
+                    ctime_ns         = excluded.ctime_ns,
                     format           = excluded.format,
                     has_sidecar      = excluded.has_sidecar,
                     taken_at         = excluded.taken_at,
@@ -390,6 +403,7 @@ impl CatalogDb {
                         photo.file_name,
                         item.file_size,
                         photo.mtime_ns,
+                        photo.ctime_ns,
                         item.format,
                         item.has_sidecar,
                         photo.taken_at,
@@ -987,6 +1001,21 @@ impl CatalogDb {
         tx.execute(&rtree_sql, rusqlite::params_from_iter(params_vec.iter()))?;
         let deleted = tx.execute(&photos_sql, rusqlite::params_from_iter(params_vec.iter()))?;
         tx.commit()?;
+        Ok(deleted)
+    }
+
+    /// Wipe ALL cached photo records (`photos` + `photos_rtree`) and reclaim disk space with `VACUUM`,
+    /// while explicitly preserving user `favorites`, `templates`, and `undo_batches`!
+    pub fn clear_photo_cache(&self) -> Result<usize> {
+        let mut conn = self.conn.lock();
+        let deleted = {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM photos_rtree", [])?;
+            let count = tx.execute("DELETE FROM photos", [])?;
+            tx.commit()?;
+            count
+        };
+        conn.execute_batch("VACUUM;")?;
         Ok(deleted)
     }
 }

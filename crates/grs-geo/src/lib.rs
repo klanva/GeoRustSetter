@@ -32,7 +32,7 @@ pub use export::{
     export_photos_csv, export_photos_csv_string, export_photos_gpx, export_photos_gpx_string,
     export_photos_kml, export_photos_kml_string, export_track_gpx, export_track_kml, CSV_HEADER,
 };
-pub use geocoder::{GeocodedPlace, GeocodedPlaceRef, OfflineGeocoder};
+pub use geocoder::{GeoLang, GeocodedPlace, GeocodedPlaceRef, OfflineGeocoder};
 pub use math::{
     ecef_sq_dist_to_km, ecef_to_lat_lon, haversine_distance_m, initial_bearing_deg,
     lat_lon_to_ecef, linear_interp_lat_lon, normalize_lon, point_to_segment_distance_m,

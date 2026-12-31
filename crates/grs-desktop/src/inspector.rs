@@ -1,17 +1,27 @@
-use egui::{CornerRadius, CursorIcon, FontId, Key, RichText, Sense, Stroke, Ui, Vec2};
+use std::path::PathBuf;
+
+use egui::{
+    Color32, CornerRadius, CursorIcon, FontId, Key, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2,
+};
 use grs_core::{
     FieldPatch, HeadingRef, MetadataPatch, PhotoRecord, RawTagEntry, RawWriteMode, WritePolicy,
 };
+use grs_thumb::ThumbVariant;
 
 use crate::coords::{parse_smart_coordinates, valid_lat_lon};
+use crate::grid::format_file_size;
 use crate::i18n::Texts;
 use crate::theme::{
-    draw_star_glyph, format_badge_colors, section_heading, segmented_button, segmented_frame,
-    Palette,
+    draw_chevron_down_glyph, draw_chevron_up_glyph, draw_close_glyph, draw_minus_glyph,
+    draw_play_glyph, draw_plus_glyph, draw_star_glyph, format_badge_colors, question_help_button,
+    section_heading, segmented_button, segmented_frame, small_icon_button, Palette, FONT_BODY,
+    FONT_META, FONT_SUBHEAD,
 };
+use crate::thumbs::ThumbTextureManager;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InspectorTab {
+    Preview,
     #[default]
     AllTags,
     EditFields,
@@ -19,8 +29,11 @@ pub enum InspectorTab {
 
 #[derive(Default)]
 pub struct InspectorDraft {
-    pub for_path: Option<std::path::PathBuf>,
+    pub for_path: Option<PathBuf>,
     pub tab: InspectorTab,
+    pub gps_collapsed: bool,
+    pub preview_zoom: f32, // 0.0 == Fit, >0.0 == explicit zoom factor (e.g. 1.0 = 100%)
+    pub preview_pan: Vec2,
     pub lat: String,
     pub lon: String,
     pub alt: String,
@@ -47,7 +60,12 @@ pub struct InspectorDraft {
 
 impl InspectorDraft {
     pub fn load_from(&mut self, p: &PhotoRecord) {
+        let changed_file = self.for_path.as_ref() != Some(&p.path);
         self.for_path = Some(p.path.clone());
+        if changed_file {
+            self.preview_zoom = 0.0;
+            self.preview_pan = Vec2::ZERO;
+        }
         self.gps_edited = false;
         self.loc_edited = false;
         self.edit_edited = false;
@@ -97,7 +115,9 @@ pub fn show_inspector(
     is_dirty: bool,
     draft: &mut InspectorDraft,
     all_tags: &[RawTagEntry],
+    tags_loading: bool,
     policy: &mut WritePolicy,
+    thumbs: &mut ThumbTextureManager,
     pal: &Palette,
     txt: &Texts,
 ) -> InspectorAction {
@@ -109,7 +129,7 @@ pub fn show_inspector(
                     "Выберите кадр для просмотра координат и тегов EXIF / IPTC / XMP",
                     "Select a photo to inspect coordinates and EXIF / IPTC / XMP tags",
                 ))
-                .size(12.0)
+                .size(FONT_BODY)
                 .color(pal.muted),
             );
         });
@@ -122,50 +142,23 @@ pub fn show_inspector(
 
     ui.spacing_mut().item_spacing.y = 8.0;
 
-    // 1. Active Photo Summary Header (filename, format, status, Revert, Preview)
+    // 1. Active Photo Summary Header — right_to_left FIRST so Label::truncate() never pushes buttons out!
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let (fmt_bg, fmt_fg) = format_badge_colors(
-            photo.format.is_video(),
-            photo.format.is_raw(),
-            photo.format.is_png(),
-            pal,
-        );
-        egui::Frame::NONE
-            .fill(fmt_bg)
-            .corner_radius(CornerRadius::same(4))
-            .inner_margin(egui::Margin::symmetric(6, 2))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(photo.format.as_str())
-                        .font(FontId::monospace(10.0))
-                        .strong()
-                        .color(fmt_fg),
-                );
-            });
-
-        ui.add(
-            egui::Label::new(
-                RichText::new(&photo.file_name)
-                    .size(13.0)
-                    .strong()
-                    .color(pal.fg),
-            )
-            .truncate(),
-        );
-
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             let preview_lbl = if photo.format.is_video() {
                 txt.t("Плеер", "Play")
             } else {
-                txt.t("Просмотр", "Preview")
+                txt.t("Окно", "Expand")
             };
             if ui
                 .add(
-                    egui::Button::new(RichText::new(preview_lbl).size(11.5))
-                        .min_size(Vec2::new(0.0, 24.0)),
+                    egui::Button::new(RichText::new(preview_lbl).size(FONT_META))
+                        .min_size(Vec2::new(0.0, 26.0)),
                 )
                 .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text(txt.t("Открыть в полном размере (Пробел)", "Open lightbox preview (Space)"))
                 .clicked()
             {
                 if photo.format.is_video() {
@@ -179,10 +172,10 @@ pub fn show_inspector(
                     .add(
                         egui::Button::new(
                             RichText::new(txt.t("Сброс", "Revert"))
-                                .size(11.0)
+                                .size(FONT_META)
                                 .color(pal.dirty),
                         )
-                        .min_size(Vec2::new(0.0, 24.0)),
+                        .min_size(Vec2::new(0.0, 26.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(txt.t(
@@ -193,36 +186,77 @@ pub fn show_inspector(
             {
                 action.revert_active = true;
             }
+
+            // Remaining left region: format badge + truncating filename
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let (fmt_bg, fmt_fg) = format_badge_colors(
+                    photo.format.is_video(),
+                    photo.format.is_raw(),
+                    photo.format.is_png(),
+                    pal,
+                );
+                egui::Frame::NONE
+                    .fill(fmt_bg)
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(photo.format.as_str())
+                                .font(FontId::monospace(FONT_META))
+                                .strong()
+                                .color(fmt_fg),
+                        );
+                    });
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&photo.file_name)
+                            .size(FONT_SUBHEAD)
+                            .strong()
+                            .color(pal.fg),
+                    )
+                    .truncate(),
+                );
+            });
         });
     });
 
-    // Sub-row: status, selection count & instant interactive star rating (Lightroom-style!)
+    // Sub-row: vector status dot, selection count, GPS collapse toggle, star rating & `?` explainer
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
+        let (dot_rect, _) = ui.allocate_exact_size(Vec2::new(10.0, 14.0), Sense::hover());
         if is_dirty {
+            ui.painter().circle_filled(dot_rect.center(), 3.5, pal.dirty);
             ui.label(
-                RichText::new(txt.t("● не сохранено", "● unsaved"))
-                    .size(11.0)
+                RichText::new(txt.t("не сохранено", "unsaved"))
+                    .size(FONT_META)
                     .color(pal.dirty),
             );
         } else if photo.geo.is_some() {
-            ui.label(RichText::new("● GPS").size(11.0).color(pal.tagged));
+            ui.painter()
+                .circle_filled(dot_rect.center(), 3.5, pal.tagged);
+            ui.label(RichText::new("GPS").size(FONT_META).color(pal.tagged));
         } else {
+            ui.painter()
+                .circle_stroke(dot_rect.center(), 3.2, Stroke::new(1.2, pal.muted));
             ui.label(
-                RichText::new(txt.t("○ без GPS", "○ no GPS"))
-                    .size(11.0)
+                RichText::new(txt.t("без GPS", "no GPS"))
+                    .size(FONT_META)
                     .color(pal.muted),
             );
         }
         if selected_count > 1 {
             ui.label(
                 RichText::new(format!("· {selected_count} {}", txt.t("выбрано", "selected")))
-                    .size(11.0)
+                    .size(FONT_META)
                     .color(pal.muted),
             );
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            // Subtle `?` explainer for XMP:Rating
+            question_help_button(ui, "grs_insp_rating_help", pal, txt);
             ui.spacing_mut().item_spacing.x = 1.0;
             for star in (1..=5_i8).rev() {
                 let (rect, resp) =
@@ -237,7 +271,10 @@ pub fn show_inspector(
                 );
                 if resp
                     .on_hover_cursor(CursorIcon::PointingHand)
-                    .on_hover_text(txt.t("Рейтинг (клавиши 1–5, 0 сброс)", "Rating (keys 1–5, 0 clear)"))
+                    .on_hover_text(txt.t(
+                        "Рейтинг XMP:Rating (клавиши 1–5, 0 сброс)",
+                        "XMP:Rating (keys 1–5, 0 clear)",
+                    ))
                     .clicked()
                 {
                     let next = if draft.rating == star { 0 } else { star };
@@ -252,10 +289,363 @@ pub fn show_inspector(
                     });
                 }
             }
+            if draft.tab == InspectorTab::Preview {
+                ui.add_space(6.0);
+                let (cr, cresp) = ui.allocate_exact_size(Vec2::new(22.0, 18.0), Sense::click());
+                if cresp.hovered() {
+                    ui.painter()
+                        .rect_filled(cr, CornerRadius::same(4), pal.card_hover);
+                }
+                if draft.gps_collapsed {
+                    draw_chevron_down_glyph(ui.painter(), cr.center(), pal.muted);
+                } else {
+                    draw_chevron_up_glyph(ui.painter(), cr.center(), pal.muted);
+                }
+                if cresp
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(txt.t(
+                        "Свернуть / развернуть блок координат",
+                        "Collapse / expand GPS fields",
+                    ))
+                    .clicked()
+                {
+                    draft.gps_collapsed = !draft.gps_collapsed;
+                }
+            }
         });
     });
 
-    // 2. Direct-Edit GPS Card (auto-stages on Enter / blur — ZERO Apply-button friction!)
+    // 2. Direct-Edit GPS Card (collapsible while inspecting Preview)
+    if !(draft.tab == InspectorTab::Preview && draft.gps_collapsed) {
+        draw_gps_card(ui, photo, is_dirty, draft, pal, txt, &mut action);
+    }
+
+    // 3. Clean 3-Tab Segmented Switcher (Preview | All Tags | Location & Edit)
+    ui.horizontal(|ui| {
+        segmented_frame(pal).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if segmented_button(
+                    ui,
+                    draft.tab == InspectorTab::Preview,
+                    txt.tab_preview(),
+                    pal,
+                )
+                .clicked()
+                {
+                    draft.tab = InspectorTab::Preview;
+                }
+                let tags_lbl = if tags_loading && all_tags.is_empty() {
+                    format!("{} (…)", txt.tab_all_tags())
+                } else {
+                    format!("{} ({})", txt.tab_all_tags(), all_tags.len())
+                };
+                if segmented_button(ui, draft.tab == InspectorTab::AllTags, &tags_lbl, pal)
+                    .clicked()
+                {
+                    draft.tab = InspectorTab::AllTags;
+                }
+                let edit_lbl = if ui.available_width() < 120.0 {
+                    txt.t("Локация", "Edit")
+                } else {
+                    txt.tab_edit_fields()
+                };
+                if segmented_button(ui, draft.tab == InspectorTab::EditFields, edit_lbl, pal)
+                    .clicked()
+                {
+                    draft.tab = InspectorTab::EditFields;
+                }
+            });
+        });
+    });
+
+    if draft.tab == InspectorTab::AllTags {
+        ui.horizontal(|ui| {
+            let has_q = !draft.tag_search.is_empty();
+            let w = (ui.available_width() - if has_q { 32.0 } else { 0.0 }).max(100.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut draft.tag_search)
+                    .desired_width(w)
+                    .font(FontId::proportional(FONT_META))
+                    .hint_text(txt.t(
+                        "Поиск тегов EXIF / IPTC / XMP…",
+                        "Filter EXIF / IPTC / XMP tags…",
+                    )),
+            );
+            if has_q
+                && small_icon_button(
+                    ui,
+                    Vec2::new(24.0, 24.0),
+                    txt.t("Очистить поиск", "Clear filter"),
+                    pal,
+                    draw_close_glyph,
+                )
+                .clicked()
+            {
+                draft.tag_search.clear();
+            }
+        });
+    }
+
+    // 4. Tab Body
+    match draft.tab {
+        InspectorTab::Preview => {
+            show_preview_pane(ui, photo, draft, thumbs, pal, txt, &mut action);
+        }
+        InspectorTab::AllTags => {
+            show_all_tags_tab(
+                ui,
+                draft,
+                all_tags,
+                tags_loading,
+                is_dirty,
+                pal,
+                txt,
+                &mut action,
+            );
+        }
+        InspectorTab::EditFields => {
+            show_edit_fields_tab(ui, draft, policy, pal, txt, &mut action);
+        }
+    }
+
+    action
+}
+
+/// Standalone reusable Preview widget (used in both `InspectorTab::Preview` AND `Studio` top slot!).
+pub fn show_preview_pane(
+    ui: &mut Ui,
+    photo: &PhotoRecord,
+    draft: &mut InspectorDraft,
+    thumbs: &mut ThumbTextureManager,
+    pal: &Palette,
+    txt: &Texts,
+    action: &mut InspectorAction,
+) {
+    let ctx = ui.ctx().clone();
+    let avail = ui.available_size();
+    let footer_h = 56.0;
+    let stage_h = (avail.y - footer_h).max(120.0);
+
+    // Image/video stage
+    let (stage_rect, resp) =
+        ui.allocate_exact_size(Vec2::new(avail.x.max(120.0), stage_h), Sense::click_and_drag());
+    let painter = ui.painter_at(stage_rect);
+    painter.rect_filled(stage_rect, CornerRadius::same(8), pal.bg);
+    painter.rect_stroke(
+        stage_rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0, pal.subtle_border),
+        egui::StrokeKind::Inside,
+    );
+
+    // Prefer crisp 1920px Preview; fall back seamlessly to Grid texture while loading (no flash!)
+    let tex_preview = thumbs
+        .get_or_request(&ctx, &photo.path, ThumbVariant::Preview)
+        .map(|t| (t.id(), t.resolution_vec2(), false));
+    let tex_info = tex_preview.or_else(|| {
+        thumbs
+            .get_or_request(&ctx, &photo.path, ThumbVariant::Grid)
+            .map(|t| (t.id(), t.resolution_vec2(), true))
+    });
+
+    let inner = stage_rect.shrink(6.0);
+    if let Some((tex_id, tsize, is_fallback)) = tex_info {
+        let fit_scale = (inner.width() / tsize.x.max(1.0)).min(inner.height() / tsize.y.max(1.0));
+        let zoom = if draft.preview_zoom <= 0.0 {
+            fit_scale
+        } else {
+            draft.preview_zoom
+        };
+
+        // Mouse-wheel zoom & drag pan inside preview frame
+        if resp.hovered() {
+            let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll_y.abs() > 0.5 && !photo.format.is_video() {
+                let factor = (1.0 + scroll_y * 0.002).clamp(0.75, 1.35);
+                let max_zoom = 4.0_f32.max(fit_scale * 2.0);
+                let min_zoom = (fit_scale * 0.5).min(max_zoom);
+                let next = (zoom * factor).clamp(min_zoom, max_zoom);
+                draft.preview_zoom = if (next - fit_scale).abs() < 0.02 {
+                    0.0
+                } else {
+                    next
+                };
+            }
+        }
+        if resp.dragged() && draft.preview_zoom > fit_scale * 1.01 {
+            draft.preview_pan += resp.drag_delta();
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+        }
+        if draft.preview_zoom <= 0.0 {
+            draft.preview_pan = Vec2::ZERO;
+        }
+
+        let draw_size = tsize * zoom;
+        let max_pan_x = ((draw_size.x - inner.width()) * 0.5).max(0.0);
+        let max_pan_y = ((draw_size.y - inner.height()) * 0.5).max(0.0);
+        draft.preview_pan.x = draft.preview_pan.x.clamp(-max_pan_x, max_pan_x);
+        draft.preview_pan.y = draft.preview_pan.y.clamp(-max_pan_y, max_pan_y);
+
+        let center = inner.center() + draft.preview_pan;
+        let raw_rect = Rect::from_center_size(center, draw_size);
+        let draw_rect = Rect::from_min_max(
+            Pos2::new(raw_rect.min.x.round(), raw_rect.min.y.round()),
+            Pos2::new(raw_rect.max.x.round(), raw_rect.max.y.round()),
+        );
+        painter.with_clip_rect(inner).image(
+            tex_id,
+            draw_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+
+        if is_fallback {
+            painter.text(
+                Pos2::new(inner.max.x - 8.0, inner.min.y + 8.0),
+                egui::Align2::RIGHT_TOP,
+                txt.t("HD…", "HD…"),
+                FontId::monospace(FONT_META),
+                pal.muted,
+            );
+        }
+    } else {
+        painter.text(
+            inner.center(),
+            egui::Align2::CENTER_CENTER,
+            photo.format.as_str(),
+            FontId::monospace(FONT_SUBHEAD),
+            pal.muted,
+        );
+    }
+
+    // Video Play trigger overlay
+    if photo.format.is_video() {
+        let play_r = 24.0;
+        let c = inner.center();
+        let hovered_play = resp.hovered();
+        painter.circle_filled(
+            c,
+            play_r,
+            Color32::from_rgba_unmultiplied(15, 15, 16, if hovered_play { 220 } else { 185 }),
+        );
+        painter.circle_stroke(
+            c,
+            play_r,
+            Stroke::new(1.5, Color32::from_rgba_unmultiplied(240, 240, 240, 210)),
+        );
+        draw_play_glyph(&painter, c, 10.0, Color32::from_rgb(240, 240, 240));
+        if resp.clicked() || resp.double_clicked() {
+            action.open_external_video = true;
+        }
+    } else if resp.double_clicked() {
+        action.open_preview = true;
+    }
+
+    // Bottom optical summary + compact zoom bar
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let fit_active = draft.preview_zoom <= 0.0;
+        if segmented_button(ui, fit_active, txt.t("Вписать", "Fit"), pal).clicked() {
+            draft.preview_zoom = 0.0;
+            draft.preview_pan = Vec2::ZERO;
+        }
+        let is_100 = (draft.preview_zoom - 1.0).abs() < 0.01;
+        if segmented_button(ui, is_100, "100%", pal).clicked() {
+            draft.preview_zoom = 1.0;
+            draft.preview_pan = Vec2::ZERO;
+        }
+        if !photo.format.is_video() {
+            if small_icon_button(
+                ui,
+                Vec2::new(24.0, 24.0),
+                txt.t("Отдалить", "Zoom out"),
+                pal,
+                draw_minus_glyph,
+            )
+            .clicked()
+            {
+                let cur = if draft.preview_zoom <= 0.0 { 1.0 } else { draft.preview_zoom };
+                draft.preview_zoom = (cur * 0.8).max(0.2);
+            }
+            if small_icon_button(
+                ui,
+                Vec2::new(24.0, 24.0),
+                txt.t("Приблизить", "Zoom in"),
+                pal,
+                draw_plus_glyph,
+            )
+            .clicked()
+            {
+                let cur = if draft.preview_zoom <= 0.0 { 0.5 } else { draft.preview_zoom };
+                draft.preview_zoom = (cur * 1.25).min(4.0);
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let open_lbl = if photo.format.is_video() {
+                txt.t("Открыть в плеере", "Open player")
+            } else {
+                txt.t("Полный экран", "Lightbox")
+            };
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(open_lbl).size(FONT_META))
+                        .min_size(Vec2::new(0.0, 24.0)),
+                )
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .clicked()
+            {
+                if photo.format.is_video() {
+                    action.open_external_video = true;
+                } else {
+                    action.open_preview = true;
+                }
+            }
+        });
+    });
+
+    // Optical summary strip (single clean mono line)
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(fl) = photo.camera.focal_length_mm {
+        parts.push(format!("{fl:.0} {}", txt.t("мм", "mm")));
+    }
+    if let Some(ap) = photo.camera.aperture {
+        parts.push(format!("f/{ap:.1}"));
+    }
+    if let Some(sh) = &photo.camera.shutter {
+        let s = sh.trim().trim_end_matches('s').trim();
+        parts.push(format!("{s} {}", txt.t("с", "s")));
+    }
+    if let Some(iso) = photo.camera.iso {
+        parts.push(format!("ISO {iso}"));
+    }
+    if let Some((w, h)) = photo.camera.effective_dimensions() {
+        parts.push(format!("{w}×{h}"));
+    }
+    if let Some(mp) = photo.camera.megapixels() {
+        parts.push(format!("{mp:.1} {}", txt.t("МП", "MP")));
+    }
+    parts.push(format_file_size(photo.file_size, txt.0));
+    ui.add(
+        egui::Label::new(
+            RichText::new(parts.join(" · "))
+                .font(FontId::monospace(FONT_META))
+                .color(pal.muted),
+        )
+        .truncate(),
+    );
+}
+
+fn draw_gps_card(
+    ui: &mut Ui,
+    photo: &PhotoRecord,
+    is_dirty: bool,
+    draft: &mut InspectorDraft,
+    pal: &Palette,
+    txt: &Texts,
+    action: &mut InspectorAction,
+) {
     egui::Frame::NONE
         .fill(pal.card)
         .corner_radius(CornerRadius::same(8))
@@ -263,41 +653,41 @@ pub fn show_inspector(
             1.0,
             if is_dirty { pal.dirty } else { pal.border },
         ))
-        .inner_margin(egui::Margin::symmetric(10, 8))
+        .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
+            ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
             let avail_w = ui.available_width();
-            let lbl_w = 50.0_f32;
-            let field_w = ((avail_w - lbl_w * 2.0 - 20.0) * 0.5).max(74.0);
+            let lbl_w = 52.0_f32;
+            let field_w = ((avail_w - lbl_w * 2.0 - 24.0) * 0.5).max(68.0);
 
             let mut commit_gps = false;
             ui.horizontal(|ui| {
                 ui.add_sized(
-                    [lbl_w, 22.0],
+                    [lbl_w, 24.0],
                     egui::Label::new(
                         RichText::new(txt.t("Широта", "Lat"))
-                            .size(11.0)
+                            .size(FONT_META)
                             .color(pal.muted),
                     ),
                 );
                 let r_lat = ui.add(
                     egui::TextEdit::singleline(&mut draft.lat)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.0))
+                        .font(FontId::monospace(FONT_META))
                         .hint_text("45.923700"),
                 );
                 ui.add_sized(
-                    [lbl_w, 22.0],
+                    [lbl_w, 24.0],
                     egui::Label::new(
                         RichText::new(txt.t("Долгота", "Lon"))
-                            .size(11.0)
+                            .size(FONT_META)
                             .color(pal.muted),
                     ),
                 );
                 let r_lon = ui.add(
                     egui::TextEdit::singleline(&mut draft.lon)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.0))
+                        .font(FontId::monospace(FONT_META))
                         .hint_text("6.869400"),
                 );
                 if r_lat.changed() || r_lon.changed() {
@@ -313,31 +703,31 @@ pub fn show_inspector(
 
             ui.horizontal(|ui| {
                 ui.add_sized(
-                    [lbl_w, 22.0],
+                    [lbl_w, 24.0],
                     egui::Label::new(
                         RichText::new(txt.t("Высота", "Alt (m)"))
-                            .size(11.0)
+                            .size(FONT_META)
                             .color(pal.muted),
                     ),
                 );
                 let r_alt = ui.add(
                     egui::TextEdit::singleline(&mut draft.alt)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.0))
+                        .font(FontId::monospace(FONT_META))
                         .hint_text("m"),
                 );
                 ui.add_sized(
-                    [lbl_w, 22.0],
+                    [lbl_w, 24.0],
                     egui::Label::new(
                         RichText::new(txt.t("Азимут", "Head °"))
-                            .size(11.0)
+                            .size(FONT_META)
                             .color(pal.muted),
                     ),
                 );
                 let r_hd = ui.add(
                     egui::TextEdit::singleline(&mut draft.heading)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.0))
+                        .font(FontId::monospace(FONT_META))
                         .hint_text("0..360"),
                 );
                 if r_alt.changed() || r_hd.changed() {
@@ -388,30 +778,27 @@ pub fn show_inspector(
                     }
                 } else {
                     draft.gps_error = Some(
-                        txt.t(
-                            "Неверный формат координат",
-                            "Invalid coordinate format",
-                        )
-                        .to_string(),
+                        txt.t("Неверный формат координат", "Invalid coordinate format")
+                            .to_string(),
                     );
                 }
             }
 
             if let Some(err) = &draft.gps_error {
-                ui.label(RichText::new(err).size(10.5).color(pal.danger));
+                ui.label(RichText::new(err).size(FONT_META).color(pal.danger));
             }
 
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                 if ui
                     .add(
-                        egui::Button::new(RichText::new(txt.geocode_offline()).size(11.0))
-                            .min_size(Vec2::new(0.0, 23.0)),
+                        egui::Button::new(RichText::new(txt.geocode_offline()).size(FONT_META))
+                            .min_size(Vec2::new(0.0, 24.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(txt.t(
-                        "Заполнить город и страну по координатам (<1 мкс офлайн)",
-                        "Fill city & country from coordinates (<1 µs offline)",
+                        "Заполнить город и страну по координатам офлайн (GeoNames)",
+                        "Fill city & country from coordinates offline (GeoNames)",
                     ))
                     .clicked()
                 {
@@ -421,8 +808,8 @@ pub fn show_inspector(
                 if ui
                     .add_enabled(
                         photo.geo.is_some(),
-                        egui::Button::new(RichText::new(txt.copy_gps()).size(11.0))
-                            .min_size(Vec2::new(0.0, 23.0)),
+                        egui::Button::new(RichText::new(txt.copy_gps()).size(FONT_META))
+                            .min_size(Vec2::new(0.0, 24.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .clicked()
@@ -434,8 +821,8 @@ pub fn show_inspector(
 
                 if ui
                     .add(
-                        egui::Button::new(RichText::new(txt.paste_gps()).size(11.0))
-                            .min_size(Vec2::new(0.0, 23.0)),
+                        egui::Button::new(RichText::new(txt.paste_gps()).size(FONT_META))
+                            .min_size(Vec2::new(0.0, 24.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(txt.t(
@@ -471,10 +858,10 @@ pub fn show_inspector(
                         photo.geo.is_some(),
                         egui::Button::new(
                             RichText::new(txt.clear_gps())
-                                .size(11.0)
+                                .size(FONT_META)
                                 .color(pal.danger),
                         )
-                        .min_size(Vec2::new(0.0, 23.0)),
+                        .min_size(Vec2::new(0.0, 24.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .clicked()
@@ -485,70 +872,14 @@ pub fn show_inspector(
                 }
             });
         });
-
-    // 3. Clean 2-Tab Segmented Switcher (All Tags default + Location & Edit)
-    ui.horizontal(|ui| {
-        segmented_frame(pal).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let tags_lbl = format!("{} ({})", txt.tab_all_tags(), all_tags.len());
-                if segmented_button(ui, draft.tab == InspectorTab::AllTags, &tags_lbl, pal)
-                    .clicked()
-                {
-                    draft.tab = InspectorTab::AllTags;
-                }
-                if segmented_button(
-                    ui,
-                    draft.tab == InspectorTab::EditFields,
-                    txt.tab_edit_fields(),
-                    pal,
-                )
-                .clicked()
-                {
-                    draft.tab = InspectorTab::EditFields;
-                }
-            });
-        });
-    });
-
-    if draft.tab == InspectorTab::AllTags {
-        ui.horizontal(|ui| {
-            let has_q = !draft.tag_search.is_empty();
-            let w = (ui.available_width() - if has_q { 28.0 } else { 0.0 }).max(100.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut draft.tag_search)
-                    .desired_width(w)
-                    .font(FontId::proportional(11.5))
-                    .hint_text(txt.t("Поиск тегов EXIF / IPTC / XMP...", "Filter EXIF / IPTC / XMP tags...")),
-            );
-            if has_q
-                && ui
-                    .add(egui::Button::new("×").min_size(Vec2::new(22.0, 22.0)))
-                    .on_hover_cursor(CursorIcon::PointingHand)
-                    .clicked()
-            {
-                draft.tag_search.clear();
-            }
-        });
-    }
-
-    // 4. Full-height scrollable tab content
-    match draft.tab {
-        InspectorTab::AllTags => {
-            show_all_tags_tab(ui, draft, all_tags, is_dirty, pal, txt, &mut action);
-        }
-        InspectorTab::EditFields => {
-            show_edit_fields_tab(ui, draft, policy, pal, txt, &mut action);
-        }
-    }
-
-    action
 }
 
-fn show_all_tags_tab(
+#[allow(clippy::too_many_arguments)]
+pub fn show_all_tags_tab(
     ui: &mut Ui,
     draft: &mut InspectorDraft,
     all_tags: &[RawTagEntry],
+    tags_loading: bool,
     is_dirty: bool,
     pal: &Palette,
     txt: &Texts,
@@ -561,10 +892,8 @@ fn show_all_tags_tab(
         .id_salt("grs_all_tags_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.spacing_mut().item_spacing.y = 4.0;
             let mut rendered_any = false;
-            let avail_row_w = ui.available_width();
-            let tag_col_w = (avail_row_w * 0.42).clamp(124.0, 175.0);
 
             for group in group_order {
                 let items: Vec<&RawTagEntry> = all_tags
@@ -591,15 +920,18 @@ fn show_all_tags_tab(
                 };
                 let g_col = if group == "GPS" { pal.tagged } else { pal.fg };
                 egui::CollapsingHeader::new(
-                    RichText::new(format!("{group_title}  ({})", items.len()))
-                        .size(11.5)
+                    RichText::new(format!("{group_title} ({})", items.len()))
+                        .size(FONT_META)
                         .strong()
                         .color(g_col),
                 )
                 .id_salt(("grs_tag_grp", group))
                 .default_open(true)
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 1.5;
+                    // Measure width INSIDE CollapsingHeader to eliminate +6px/frame auto-expansion!
+                    let inner_w = ui.available_width().max(160.0);
+                    let tag_col_w = (inner_w * 0.40).clamp(112.0, 172.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     for (idx, entry) in items.iter().enumerate() {
                         let is_gps = group == "GPS"
                             || entry.tag.to_ascii_lowercase().contains("gps")
@@ -620,26 +952,24 @@ fn show_all_tags_tab(
                         } else if idx % 2 == 1 {
                             pal.card
                         } else {
-                            egui::Color32::TRANSPARENT
+                            Color32::TRANSPARENT
                         };
                         egui::Frame::NONE
                             .fill(row_bg)
                             .corner_radius(CornerRadius::same(4))
                             .inner_margin(egui::Margin::symmetric(8, 2))
                             .show(ui, |ui| {
-                                ui.set_min_width((avail_row_w - 28.0).max(180.0));
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
                                     ui.allocate_ui_with_layout(
                                         Vec2::new(tag_col_w, 16.0),
                                         egui::Layout::left_to_right(egui::Align::Center),
                                         |ui| {
-                                            ui.set_min_width(tag_col_w);
                                             ui.set_max_width(tag_col_w);
                                             ui.add(
                                                 egui::Label::new(
                                                     RichText::new(&entry.tag)
-                                                        .font(FontId::monospace(10.5))
+                                                        .font(FontId::monospace(FONT_META))
                                                         .color(if is_gps {
                                                             pal.tagged
                                                         } else {
@@ -657,8 +987,8 @@ fn show_all_tags_tab(
                                         if let Some((_, ref mut buf)) = draft.inline_edit_tag {
                                             let r = ui.add(
                                                 egui::TextEdit::singleline(buf)
-                                                    .desired_width(ui.available_width().max(90.0))
-                                                    .font(FontId::monospace(10.5)),
+                                                    .desired_width(ui.available_width().max(80.0))
+                                                    .font(FontId::monospace(FONT_META)),
                                             );
                                             if !r.has_focus() && !r.lost_focus() {
                                                 r.request_focus();
@@ -691,7 +1021,7 @@ fn show_all_tags_tab(
                                             .add(
                                                 egui::Label::new(
                                                     RichText::new(&entry.value)
-                                                        .font(FontId::monospace(10.5))
+                                                        .font(FontId::monospace(FONT_META))
                                                         .color(val_col),
                                                 )
                                                 .wrap()
@@ -710,7 +1040,7 @@ fn show_all_tags_tab(
                                         ui.add(
                                             egui::Label::new(
                                                 RichText::new(&entry.value)
-                                                    .font(FontId::monospace(10.5))
+                                                    .font(FontId::monospace(FONT_META))
                                                     .color(if is_dirty && is_gps {
                                                         pal.dirty
                                                     } else {
@@ -724,19 +1054,18 @@ fn show_all_tags_tab(
                             });
                     }
                 });
-                ui.add_space(4.0);
             }
 
             if !rendered_any {
-                ui.add_space(18.0);
+                ui.add_space(16.0);
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        RichText::new(if all_tags.is_empty() {
-                            txt.t("Загрузка метаданных...", "Loading metadata tags...")
+                        RichText::new(if tags_loading || all_tags.is_empty() {
+                            txt.t("Загрузка метаданных…", "Loading metadata tags…")
                         } else {
                             txt.t("Совпадений не найдено", "No matching tags")
                         })
-                        .size(12.0)
+                        .size(FONT_BODY)
                         .color(pal.muted),
                     );
                 });
@@ -756,18 +1085,18 @@ fn show_edit_fields_tab(
         .id_salt("grs_edit_fields_scroll")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            let lbl_w = 88.0_f32;
-            let field_w = (ui.available_width() - lbl_w - 30.0).max(120.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
 
-            // Section A: IPTC / XMP Location (auto-commits on Enter or blur!)
+            // Section A: IPTC / XMP Location
             egui::Frame::NONE
                 .fill(pal.card)
                 .corner_radius(CornerRadius::same(8))
                 .stroke(Stroke::new(1.0, pal.border))
-                .inner_margin(egui::Margin::symmetric(10, 8))
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
+                    let lbl_w = 92.0_f32;
+                    let field_w = (ui.available_width() - lbl_w - 8.0).max(100.0);
                     section_heading(
                         ui,
                         txt.t("Местоположение IPTC / XMP", "IPTC / XMP Location"),
@@ -783,15 +1112,15 @@ fn show_edit_fields_tab(
                     ] {
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [lbl_w, 22.0],
+                                [lbl_w, 24.0],
                                 egui::Label::new(
-                                    RichText::new(label).size(11.5).color(pal.muted),
+                                    RichText::new(label).size(FONT_META).color(pal.muted),
                                 ),
                             );
                             let r = ui.add(
                                 egui::TextEdit::singleline(value)
                                     .desired_width(width)
-                                    .font(FontId::proportional(11.5)),
+                                    .font(FontId::proportional(FONT_META)),
                             );
                             if r.changed() {
                                 draft.loc_edited = true;
@@ -824,7 +1153,7 @@ fn show_edit_fields_tab(
                     if ui
                         .button(
                             RichText::new(txt.t("Очистить всю локацию", "Scrub All Location"))
-                                .size(11.0)
+                                .size(FONT_META)
                                 .color(pal.danger),
                         )
                         .on_hover_cursor(CursorIcon::PointingHand)
@@ -840,14 +1169,16 @@ fn show_edit_fields_tab(
                     }
                 });
 
-            // Section B: Editorial, Keywords & Date Shift (auto-commits on Enter or blur!)
+            // Section B: Editorial, Keywords & Date Shift
             egui::Frame::NONE
                 .fill(pal.card)
                 .corner_radius(CornerRadius::same(8))
                 .stroke(Stroke::new(1.0, pal.border))
-                .inner_margin(egui::Margin::symmetric(10, 8))
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
+                    let lbl_w = 92.0_f32;
+                    let field_w = (ui.available_width() - lbl_w - 8.0).max(100.0);
                     section_heading(
                         ui,
                         txt.t("Описание, теги и дата", "Editorial, Keywords & Date"),
@@ -876,14 +1207,15 @@ fn show_edit_fields_tab(
                     ] {
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [lbl_w, 22.0],
+                                [lbl_w, 24.0],
                                 egui::Label::new(
-                                    RichText::new(label).size(11.5).color(pal.muted),
+                                    RichText::new(label).size(FONT_META).color(pal.muted),
                                 ),
                             );
                             let r = ui.add(
                                 egui::TextEdit::singleline(value)
                                     .desired_width(field_w)
+                                    .font(FontId::proportional(FONT_META))
                                     .hint_text(hint),
                             );
                             if r.changed() {
@@ -927,24 +1259,26 @@ fn show_edit_fields_tab(
                     }
                 });
 
-            // Section C: Lossless Write Policy
+            // Section C: Lossless Write Policy (single toggle drives BOTH mtime & ctime!)
             egui::Frame::NONE
                 .fill(pal.card)
                 .corner_radius(CornerRadius::same(8))
                 .stroke(Stroke::new(1.0, pal.border))
-                .inner_margin(egui::Margin::symmetric(10, 8))
+                .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     section_heading(ui, txt.t("Политика записи", "Write Policy"), pal);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.checkbox(&mut policy.preserve_mtime, txt.keep_mtime());
-                        ui.checkbox(
-                            &mut policy.create_backup,
-                            txt.t("Резервная копия", "Backup"),
-                        );
-                    });
+                    let mut keep_both = policy.preserve_mtime && policy.preserve_ctime;
+                    if ui.checkbox(&mut keep_both, txt.keep_dates()).changed() {
+                        policy.preserve_mtime = keep_both;
+                        policy.preserve_ctime = keep_both;
+                    }
+                    ui.checkbox(
+                        &mut policy.create_backup,
+                        txt.t("Создавать резервную копию", "Create backup file"),
+                    );
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("RAW:").size(11.5).color(pal.muted));
+                        ui.label(RichText::new("RAW:").size(FONT_META).color(pal.muted));
                         segmented_frame(pal).show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 2.0;

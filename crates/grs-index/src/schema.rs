@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS photos (
     file_name        TEXT NOT NULL,
     file_size        INTEGER NOT NULL,
     mtime_ns         INTEGER NOT NULL,
+    ctime_ns         INTEGER,
     format           TEXT NOT NULL,
     has_sidecar      INTEGER NOT NULL DEFAULT 0,
     taken_at         TEXT,
@@ -103,8 +104,30 @@ pub fn configure_connection(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Initialize all tables, R-Tree virtual table, and indexes idempotently.
+/// Initialize all tables, R-Tree virtual table, indexes, and idempotent schema migrations.
 pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(SCHEMA_SQL)?;
+    migrate_schema(conn)?;
+    Ok(())
+}
+
+/// Idempotent schema migration for existing v0.1.0 databases.
+pub fn migrate_schema(conn: &Connection) -> Result<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(photos)")?;
+    let mut has_ctime_ns = false;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let col_name: String = row.get(1)?;
+        if col_name == "ctime_ns" {
+            has_ctime_ns = true;
+            break;
+        }
+    }
+    drop(rows);
+    drop(stmt);
+
+    if !has_ctime_ns {
+        conn.execute_batch("ALTER TABLE photos ADD COLUMN ctime_ns INTEGER;")?;
+    }
     Ok(())
 }

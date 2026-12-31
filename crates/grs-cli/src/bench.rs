@@ -1561,6 +1561,8 @@ fn run_b3(flat_tree_dir: &Path, et1096_flat_rescan_ms: Option<f64>) -> Result<B3
             file_name,
             file_size,
             mtime_ns,
+            ctime_ns: None,
+            metadata_loaded: true,
             format: fmt,
             has_sidecar_xmp: fmt.is_raw(),
             sidecar_path: None,

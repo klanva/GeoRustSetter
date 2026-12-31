@@ -120,8 +120,30 @@ fn execute_write_one(
                 return Ok((path.to_path_buf(), false, len));
             }
         }
-        let res = mp4_writer::write_mp4_metadata(path, patch, policy)?;
-        return Ok((path.to_path_buf(), false, res.bytes_written));
+        match mp4_writer::write_mp4_metadata(path, patch, policy) {
+            Ok(res) => return Ok((path.to_path_buf(), false, res.bytes_written)),
+            Err(native_err) => {
+                // Fragmented MP4 (moof/mvex/mfra), cmov, size32==0 >4GB, or unusual container:
+                // cleanly fall back to persistent ExifTool when available!
+                let should_fallback = matches!(
+                    native_err,
+                    GrsError::MalformedMetadata { .. } | GrsError::UnsupportedFormat(_)
+                );
+                if should_fallback {
+                    if let Some(pool) = exiftool {
+                        tracing::warn!(
+                            path = %path.display(),
+                            reason = %native_err,
+                            "Native MP4 writer declined container; falling back to ExifTool"
+                        );
+                        pool.apply_patch(path, patch, policy)?;
+                        let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                        return Ok((path.to_path_buf(), false, len));
+                    }
+                }
+                return Err(native_err);
+            }
+        }
     }
 
     if !path.exists() {
@@ -150,7 +172,12 @@ fn execute_write_one(
                 .unwrap_or_default()
         };
         xmp_data.apply_patch(patch, policy.auto_add_location_to_keywords)?;
-        let bytes_written = xmp::write_xmp_sidecar(&sidecar, &xmp_data)?;
+        let bytes_written = xmp::write_xmp_sidecar_with_policy(
+            &sidecar,
+            &xmp_data,
+            policy.preserve_ctime,
+            policy.preserve_mtime,
+        )?;
         Ok((sidecar, true, bytes_written))
     } else {
         let pool = exiftool.ok_or_else(|| {

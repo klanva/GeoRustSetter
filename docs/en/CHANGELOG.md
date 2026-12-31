@@ -2,6 +2,51 @@
 
 # Changelog
 
+## [0.2.0] — 2026-12-31
+
+Major **GeoRustSetter** update for Windows x64: native Russian city names on every map and offline, instant streaming open for 2,000+ file folders, rock-solid MP4/MOV video geotagging, Windows creation + modified timestamp preservation, a new Studio workspace, and jitter-free layout resizing.
+
+### What's New
+
+* **Russian city labels on the map & offline geocoding:**
+  * *Before:* international locations showed Latin-only labels on the map and English names in offline reverse geocoding.
+  * *After:* bundled GeoNames dictionary with **36,484 Russian names** (`Шарм-эль-Шейх`, `Южный Синай`, `Египет`, `Париж`, `Мюнхен`, `Вена`, and more), toggleable offline **`RU` label overlay** across all basemaps, and a new clean **`Clean RU` (`Карта RU`)** basemap with zero foreign text.
+* **Instant folder open for large shoots (2,000+ files):**
+  * *Before:* opening a big folder blocked the window until every file's metadata finished parsing.
+  * *After:* 2-phase progressive streaming — skeleton cards with filenames, sizes, and formats appear in **`< 50 ms`** with zero gray screen, while EXIF/GPS metadata and thumbnails stream in background 64-file batches prioritized by the visible viewport.
+* **Reliable `MP4` / `MOV` video geotagging, error dialog & activity log:**
+  * *Before:* several real-world MP4 containers failed to accept GPS coordinates without a clear explanation.
+  * *After:* supports EOF-extending `mdat size32==0`, trailing zero padding, verbatim `mdir` metadata preservation, and automatic `ExifTool` fallback for fragmented videos. Errors and tool stderr flow into a rotating **`logs/georustsetter.log`** (5 MiB cap), paired with a calm per-file Error Report dialog featuring plain explanations, expandable technical details, Copy, and Open Log.
+* **Preserves both Windows timestamps (`CreationTime` + `LastWriteTime`):**
+  * *Before:* rewriting a file on Windows could reset its creation date, breaking Explorer sorting and backups.
+  * *After:* enabled by default, both creation and modification times stay intact across JPEG, PNG, MP4, `.xmp` sidecars, and `ExifTool` writes.
+* **Rock-solid layout resizing & zero grid jitter:**
+  * *Before:* in `Grid + Map`, the map height snapped back to minimum; the right inspector drifted wider; clicking thumbnails jittered the grid; and `OLED` kept a bright Windows 11 titlebar.
+  * *After:* custom ratio-based splitters persisted in settings (map height never snaps back), fixed right-panel auto-expansion and all 8 grid jitter causes, removed double borders, tightened `WCAG AA` contrast (including `Daylight` and disabled `Save` in `OLED`), and applied true dark Windows 11 DWM titlebars in `OLED`.
+* **Studio workspace, Preview tab, hover EXIF card & Settings (`Ctrl+,`):**
+  * *3rd inspector tab* **Preview** with wheel zoom, pan, Fit / 100%, and video playback launch.
+  * *Three workspace presets:* **Grid + Map**, new **Studio** (grid always visible + live Preview + swappable Map & Tags `⇄`), and **Map + Filmstrip**.
+  * *Stationary-mouse EXIF hover card* (`450 ms` default delay; dismisses instantly on click, drag, or scroll): 12 fields (`Name`, `Date Taken`, `Aperture`, `Focal Length`, `Shutter Speed`, `ISO`, `Dimensions`, `File Size`, `File Created`, `Megapixels`, `Make`, `Model` + `GPS / City`).
+  * *Rating `?` explainer* documenting `XMP:Rating` (0–5 stars) compatibility across Lightroom, Bridge, digiKam, and Windows Explorer, plus a 4-tab **Settings (`Ctrl+,`)** dialog (Workspace, EXIF Tooltip, Cache & Writing, Tools).
+* **True Portable Mode & smart cache management:**
+  * Auto-detects `portable.flag` (included in the portable ZIP) or a writable `data\` folder next to the `.exe` and keeps catalog, thumbnails, settings, and logs strictly inside `<exe_dir>\data\` — **zero writes to `%APPDATA%` or `%LOCALAPPDATA%`**.
+  * Adds a private **memory-only (no disk cache)** mode, live per-component cache size breakdown, Open Data Folder, and **1-click Clear Cache** that preserves Favorites and templates.
+* **Startup `ExifTool` & `FFmpeg` pre-flight check + 1-click install:**
+  * Non-blocking startup check with a calm dismissible banner and **no-admin 1-click download/install** into the app's data folder with live progress. Installing `FFmpeg` also enables real extracted video frame thumbnails for `MP4`/`MOV`.
+* **Accurate, predictable sorting:**
+  * Natural case-insensitive filename sorting (`IMG_2` before `IMG_10`), proper Russian `Е` / `Ё` ordering, missing dates/cities/ratings pinned last in both Asc and Desc, crisp `↑` / `↓` arrows, and clickable Table column headers (`File`, `Size`, `Date`, `City`).
+
+### Release Packages `v0.2.0` (Windows x64)
+
+Available on [GitHub Releases](https://github.com/klanva/GeoRustSetter/releases/tag/v0.2.0):
+
+* `GeoRustSetter_0.2.0_x64-setup.exe` — Windows installer with RU/EN wizard, CLI, and Russian offline GeoNames data
+* `GeoRustSetter-0.2.0-windows-x64-portable.zip` — Portable desktop archive (includes `portable.flag` and `geonames_ru.tsv`)
+* `georustsetter-cli-0.2.0-windows-x64.exe` — Standalone CLI and B1–B6 benchmark suite
+* `SHA256SUMS.txt` — SHA-256 verification checksums
+
+---
+
 ## 0.1.0 — 2026-12-31
 
 First public release of **GeoRustSetter** for Windows x64 — a pure native Rust desktop geotagger and CLI for lossless batch metadata editing across JPEG, PNG, MP4/MOV, and RAW files.

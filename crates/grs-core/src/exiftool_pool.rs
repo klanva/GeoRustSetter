@@ -11,6 +11,7 @@ use parking_lot::{Condvar, Mutex};
 
 use crate::error::{GrsError, GrsResult};
 use crate::model::{FieldPatch, HeadingRef, MetadataPatch, PhotoFormat, WritePolicy};
+use crate::timestamps::FileTimestamps;
 use crate::xmp::{format_xmp_coordinate, validate_patch_coords};
 
 #[cfg(windows)]
@@ -50,31 +51,52 @@ impl Default for ExifToolPoolConfig {
 /// Auto-discover an installed `ExifTool` executable on Windows / POSIX.
 ///
 /// Search order:
-/// 1. `C:\Users\Admin\AppData\Local\Programs\ExifTool\ExifTool.exe`
-/// 2. `%LOCALAPPDATA%\Programs\ExifTool\ExifTool.exe`
-/// 3. `PATH` (`ExifTool.exe`, `exiftool.exe`, `exiftool`)
-/// 4. `C:\Program Files\ExifTool\exiftool.exe`
-pub fn discover_exiftool() -> Option<PathBuf> {
+/// 1. Caller-supplied `extra_dirs` (e.g. `<data_dir>/tools/exiftool`)
+/// 2. `<exe_dir>/tools/exiftool/`
+/// 3. `%LOCALAPPDATA%\Programs\ExifTool\`
+/// 4. `%LOCALAPPDATA%\Microsoft\WinGet\Links\`
+/// 5. `PATH` (`ExifTool.exe`, `exiftool.exe`, `exiftool`)
+/// 6. `C:\Program Files\ExifTool\`
+pub fn discover_exiftool_in(extra_dirs: &[PathBuf]) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    candidates.push(PathBuf::from(
-        r"C:\Users\Admin\AppData\Local\Programs\ExifTool\ExifTool.exe",
-    ));
-    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-        let base = PathBuf::from(local_app_data).join("Programs").join("ExifTool");
-        candidates.push(base.join("ExifTool.exe"));
-        candidates.push(base.join("exiftool.exe"));
+    let push_dir = |out: &mut Vec<PathBuf>, dir: &Path| {
+        out.push(dir.join("ExifTool.exe"));
+        out.push(dir.join("exiftool.exe"));
+        out.push(dir.join("exiftool"));
+    };
+
+    for dir in extra_dirs {
+        push_dir(&mut candidates, dir);
     }
-    if let Ok(path_var) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            candidates.push(dir.join("ExifTool.exe"));
-            candidates.push(dir.join("exiftool.exe"));
-            candidates.push(dir.join("exiftool"));
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            push_dir(&mut candidates, &dir.join("tools").join("exiftool"));
+            push_dir(&mut candidates, &dir.join("tools"));
         }
     }
-    candidates.push(PathBuf::from(r"C:\Program Files\ExifTool\exiftool.exe"));
+
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+        let local = PathBuf::from(local_app_data);
+        push_dir(&mut candidates, &local.join("Programs").join("ExifTool"));
+        push_dir(&mut candidates, &local.join("Microsoft").join("WinGet").join("Links"));
+    }
+
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            push_dir(&mut candidates, &dir);
+        }
+    }
+
+    push_dir(&mut candidates, Path::new(r"C:\Program Files\ExifTool"));
 
     candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Auto-discover an installed `ExifTool` executable using standard search locations.
+pub fn discover_exiftool() -> Option<PathBuf> {
+    discover_exiftool_in(&[])
 }
 
 struct ExifToolWorker {
@@ -392,20 +414,29 @@ impl ExifToolPool {
     ///
     /// Automatically restarts the worker if it died or timed out.
     pub fn execute(&self, args: &[String]) -> GrsResult<ExifToolOutput> {
+        self.execute_with_timeout(args, self.timeout)
+    }
+
+    /// Execute an arbitrary list of ExifTool arguments with an explicit per-call timeout.
+    pub fn execute_with_timeout(
+        &self,
+        args: &[String],
+        timeout: Duration,
+    ) -> GrsResult<ExifToolOutput> {
         let mut worker = self.checkout();
         let seq = self.seq.fetch_add(1, Ordering::Relaxed);
 
         let res = if !worker.alive {
             worker.restart()?;
-            worker.execute_once(args, seq, self.timeout)
+            worker.execute_once(args, seq, timeout)
         } else {
-            match worker.execute_once(args, seq, self.timeout) {
+            match worker.execute_once(args, seq, timeout) {
                 Ok(out) => Ok(out),
                 Err(first_err) => {
                     // Attempt transparent restart + single retry when a worker died unexpectedly
                     if !worker.alive && worker.restart().is_ok() {
                         let retry_seq = self.seq.fetch_add(1, Ordering::Relaxed);
-                        worker.execute_once(args, retry_seq, self.timeout)
+                        worker.execute_once(args, retry_seq, timeout)
                     } else {
                         Err(first_err)
                     }
@@ -435,7 +466,10 @@ impl ExifToolPool {
     ) -> GrsResult<ExifToolOutput> {
         validate_patch_coords(patch)?;
 
-        let mut args: Vec<String> = Vec::with_capacity(32);
+        let orig_timestamps = FileTimestamps::from_path(path);
+        let file_len_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+
+        let mut args: Vec<String> = Vec::with_capacity(40);
         if !policy.create_backup {
             args.push("-overwrite_original".into());
         }
@@ -445,6 +479,8 @@ impl ExifToolPool {
 
         let is_video = PhotoFormat::from_path(path).is_some_and(PhotoFormat::is_video);
         if is_video {
+            args.push("-api".into());
+            args.push("LargeFileSupport=1".into());
             match (patch.lat.clone(), patch.lon.clone()) {
                 (FieldPatch::Set(lat), FieldPatch::Set(lon)) => {
                     let alt = match patch.altitude_m {
@@ -457,6 +493,7 @@ impl ExifToolPool {
                     };
                     args.push(format!("-Keys:GPSCoordinates={coords}"));
                     args.push(format!("-UserData:GPSCoordinates={coords}"));
+                    args.push(format!("-QuickTime:GPSCoordinates={coords}"));
                     args.push(format!(
                         "-XMP-exif:GPSLatitude={}",
                         format_xmp_coordinate(lat, true)
@@ -474,6 +511,7 @@ impl ExifToolPool {
                 (FieldPatch::Clear, _) | (_, FieldPatch::Clear) => {
                     args.push("-Keys:GPSCoordinates=".into());
                     args.push("-UserData:GPSCoordinates=".into());
+                    args.push("-QuickTime:GPSCoordinates=".into());
                     args.push("-XMP-exif:GPSLatitude=".into());
                     args.push("-XMP-exif:GPSLongitude=".into());
                     args.push("-XMP-exif:GPSAltitude=".into());
@@ -544,79 +582,89 @@ impl ExifToolPool {
                     FieldPatch::Set(r) => r.as_exif_str(),
                     _ => HeadingRef::TrueNorth.as_exif_str(),
                 };
-                args.push(format!("-EXIF:GPSImgDirection={norm:.2}"));
-                args.push(format!("-EXIF:GPSImgDirectionRef={ref_str}"));
+                if !is_video {
+                    args.push(format!("-EXIF:GPSImgDirection={norm:.2}"));
+                    args.push(format!("-EXIF:GPSImgDirectionRef={ref_str}"));
+                }
                 args.push(format!("-XMP-exif:GPSImgDirection={norm:.2}"));
                 args.push(format!("-XMP-exif:GPSImgDirectionRef={ref_str}"));
             }
             FieldPatch::Clear => {
-                args.push("-EXIF:GPSImgDirection=".into());
-                args.push("-EXIF:GPSImgDirectionRef=".into());
+                if !is_video {
+                    args.push("-EXIF:GPSImgDirection=".into());
+                    args.push("-EXIF:GPSImgDirectionRef=".into());
+                }
                 args.push("-XMP-exif:GPSImgDirection=".into());
                 args.push("-XMP-exif:GPSImgDirectionRef=".into());
             }
         }
         if let FieldPatch::Set(dlat) = patch.dest_lat {
             let hemi = if dlat < 0.0 { "S" } else { "N" };
-            args.push(format!("-EXIF:GPSDestLatitude={:.8}", dlat.abs()));
-            args.push(format!("-EXIF:GPSDestLatitudeRef={hemi}"));
+            if !is_video {
+                args.push(format!("-EXIF:GPSDestLatitude={:.8}", dlat.abs()));
+                args.push(format!("-EXIF:GPSDestLatitudeRef={hemi}"));
+            }
             args.push(format!(
                 "-XMP-exif:GPSDestLatitude={}",
                 format_xmp_coordinate(dlat, true)
             ));
         } else if matches!(patch.dest_lat, FieldPatch::Clear) {
-            args.push("-EXIF:GPSDestLatitude=".into());
-            args.push("-EXIF:GPSDestLatitudeRef=".into());
+            if !is_video {
+                args.push("-EXIF:GPSDestLatitude=".into());
+                args.push("-EXIF:GPSDestLatitudeRef=".into());
+            }
             args.push("-XMP-exif:GPSDestLatitude=".into());
         }
         if let FieldPatch::Set(dlon) = patch.dest_lon {
             let hemi = if dlon < 0.0 { "W" } else { "E" };
-            args.push(format!("-EXIF:GPSDestLongitude={:.8}", dlon.abs()));
-            args.push(format!("-EXIF:GPSDestLongitudeRef={hemi}"));
+            if !is_video {
+                args.push(format!("-EXIF:GPSDestLongitude={:.8}", dlon.abs()));
+                args.push(format!("-EXIF:GPSDestLongitudeRef={hemi}"));
+            }
             args.push(format!(
                 "-XMP-exif:GPSDestLongitude={}",
                 format_xmp_coordinate(dlon, false)
             ));
         } else if matches!(patch.dest_lon, FieldPatch::Clear) {
-            args.push("-EXIF:GPSDestLongitude=".into());
-            args.push("-EXIF:GPSDestLongitudeRef=".into());
+            if !is_video {
+                args.push("-EXIF:GPSDestLongitude=".into());
+                args.push("-EXIF:GPSDestLongitudeRef=".into());
+            }
             args.push("-XMP-exif:GPSDestLongitude=".into());
         }
 
-        // Location (XMP + dual IPTC)
+        let write_iptc = !is_video && policy.write_dual_iptc_xmp;
+
+        // Location (XMP + dual IPTC for still images only)
         push_field_patch(
             &mut args,
             &patch.sublocation,
             &["-XMP-iptcCore:Location"],
-            policy.write_dual_iptc_xmp.then_some("-IPTC:Sub-location"),
+            write_iptc.then_some("-IPTC:Sub-location"),
         );
         push_field_patch(
             &mut args,
             &patch.city,
             &["-XMP-photoshop:City"],
-            policy.write_dual_iptc_xmp.then_some("-IPTC:City"),
+            write_iptc.then_some("-IPTC:City"),
         );
         push_field_patch(
             &mut args,
             &patch.state,
             &["-XMP-photoshop:State"],
-            policy.write_dual_iptc_xmp.then_some("-IPTC:Province-State"),
+            write_iptc.then_some("-IPTC:Province-State"),
         );
         push_field_patch(
             &mut args,
             &patch.country,
             &["-XMP-photoshop:Country"],
-            policy
-                .write_dual_iptc_xmp
-                .then_some("-IPTC:Country-PrimaryLocationName"),
+            write_iptc.then_some("-IPTC:Country-PrimaryLocationName"),
         );
         push_field_patch(
             &mut args,
             &patch.country_code,
             &["-XMP-iptcCore:CountryCode"],
-            policy
-                .write_dual_iptc_xmp
-                .then_some("-IPTC:Country-PrimaryLocationCode"),
+            write_iptc.then_some("-IPTC:Country-PrimaryLocationCode"),
         );
 
         // Editorial
@@ -624,15 +672,13 @@ impl ExifToolPool {
             &mut args,
             &patch.title,
             &["-XMP-dc:Title"],
-            policy.write_dual_iptc_xmp.then_some("-IPTC:ObjectName"),
+            write_iptc.then_some("-IPTC:ObjectName"),
         );
         push_field_patch(
             &mut args,
             &patch.caption,
             &["-XMP-dc:Description"],
-            policy
-                .write_dual_iptc_xmp
-                .then_some("-IPTC:Caption-Abstract"),
+            write_iptc.then_some("-IPTC:Caption-Abstract"),
         );
         match patch.rating {
             FieldPatch::Unchanged => {}
@@ -642,30 +688,30 @@ impl ExifToolPool {
 
         if let Some(repl) = &patch.keywords_replace {
             args.push("-XMP-dc:Subject=".into());
-            if policy.write_dual_iptc_xmp {
+            if write_iptc {
                 args.push("-IPTC:Keywords=".into());
             }
             for kw in repl {
                 args.push(format!("-XMP-dc:Subject+={kw}"));
-                if policy.write_dual_iptc_xmp {
+                if write_iptc {
                     args.push(format!("-IPTC:Keywords+={kw}"));
                 }
             }
         }
         for kw in &patch.keywords_add {
             args.push(format!("-XMP-dc:Subject+={kw}"));
-            if policy.write_dual_iptc_xmp {
+            if write_iptc {
                 args.push(format!("-IPTC:Keywords+={kw}"));
             }
         }
         for kw in &patch.keywords_remove {
             args.push(format!("-XMP-dc:Subject-={kw}"));
-            if policy.write_dual_iptc_xmp {
+            if write_iptc {
                 args.push(format!("-IPTC:Keywords-={kw}"));
             }
         }
 
-        if policy.write_dual_iptc_xmp && policy.iptc_utf8 {
+        if write_iptc && policy.iptc_utf8 {
             args.push("-IPTC:CodedCharacterSet=UTF8".into());
         }
 
@@ -681,9 +727,34 @@ impl ExifToolPool {
         }
 
         args.push(path.to_string_lossy().into_owned());
-        let out = self.execute(&args)?;
-        if out.stderr.contains("Error:") {
-            return Err(GrsError::ExifTool(out.stderr));
+        let timeout = if is_video {
+            let file_mb = file_len_bytes / (1024 * 1024);
+            Duration::from_secs((file_mb / 8).clamp(60, 600))
+        } else {
+            self.timeout
+        };
+        let out = self.execute_with_timeout(&args, timeout)?;
+        if out.stderr.contains("Error:") || out.stdout.contains("0 image files updated") {
+            let mut detail = String::new();
+            if !out.stderr.trim().is_empty() {
+                detail.push_str(out.stderr.trim());
+            }
+            if !out.stdout.trim().is_empty() {
+                if !detail.is_empty() {
+                    detail.push('\n');
+                }
+                detail.push_str(out.stdout.trim());
+            }
+            if detail.is_empty() {
+                detail.push_str("ExifTool failed without diagnostic output");
+            }
+            return Err(GrsError::ExifTool(detail));
+        }
+
+        // Explicitly restore BOTH CreationTime and LastWriteTime after ExifTool finishes
+        // (ExifTool `-P` relies on Perl utime() which doesn't preserve CreationTime on all FS).
+        if let Some(ts) = orig_timestamps {
+            let _ = ts.apply_to_path(path, policy.preserve_ctime, policy.preserve_mtime);
         }
         Ok(out)
     }

@@ -16,6 +16,13 @@ impl Locale {
         }
     }
 
+    pub fn as_key(self) -> &'static str {
+        match self {
+            Self::Ru => "ru",
+            Self::En => "en",
+        }
+    }
+
     pub fn pick<'a>(self, ru: &'a str, en: &'a str) -> &'a str {
         match self {
             Self::Ru => ru,
@@ -72,14 +79,20 @@ impl Texts {
     pub fn save(&self) -> &'static str {
         self.t("Сохранить", "Save")
     }
-    pub fn keep_mtime(&self) -> &'static str {
-        self.t("Сохранять дату файла", "Keep file date")
+    pub fn keep_dates(&self) -> &'static str {
+        self.t(
+            "Сохранять даты создания и изменения файла",
+            "Keep file creation & modified dates",
+        )
     }
     pub fn satellite(&self) -> &'static str {
         self.t("Спутник", "Satellite")
     }
     pub fn topo(&self) -> &'static str {
         self.t("Топо", "Topo")
+    }
+    pub fn map_ru(&self) -> &'static str {
+        self.t("Карта RU", "Clean RU")
     }
     pub fn all_pins(&self) -> &'static str {
         self.t("Все точки", "All Pins")
@@ -111,6 +124,9 @@ impl Texts {
     pub fn clear_gps(&self) -> &'static str {
         self.t("Стереть GPS", "Clear GPS")
     }
+    pub fn tab_preview(&self) -> &'static str {
+        self.t("Предпросмотр", "Preview")
+    }
     pub fn tab_all_tags(&self) -> &'static str {
         self.t("Все теги", "All Tags")
     }
@@ -120,11 +136,23 @@ impl Texts {
     pub fn open_menu(&self) -> &'static str {
         self.t("Открыть", "Open")
     }
+    pub fn layout_studio(&self) -> &'static str {
+        self.t("Студия", "Studio")
+    }
     pub fn layout_map_strip(&self) -> &'static str {
         self.t("Карта + Лента", "Map + Strip")
     }
     pub fn layout_grid_split(&self) -> &'static str {
         self.t("Сетка + Карта", "Grid + Map")
+    }
+    pub fn settings(&self) -> &'static str {
+        self.t("Настройки", "Settings")
+    }
+    pub fn log_viewer(&self) -> &'static str {
+        self.t("Журнал работы", "Activity Log")
+    }
+    pub fn tools(&self) -> &'static str {
+        self.t("Инструменты", "Tools")
     }
 }
 
@@ -139,9 +167,12 @@ mod tests {
         assert_ne!(ru.open_menu(), en.open_menu());
         assert_ne!(ru.save(), en.save());
         assert_ne!(ru.all_pins(), en.all_pins());
+        assert_ne!(ru.layout_studio(), en.layout_studio());
         assert_ne!(ru.layout_map_strip(), en.layout_map_strip());
+        assert_ne!(ru.tab_preview(), en.tab_preview());
         assert_ne!(ru.tab_all_tags(), en.tab_all_tags());
         assert_ne!(ru.tab_edit_fields(), en.tab_edit_fields());
+        assert_ne!(ru.settings(), en.settings());
         assert_eq!(Locale::from_str_loose("ru-RU"), Locale::Ru);
         assert_eq!(Locale::from_str_loose("en-US"), Locale::En);
     }

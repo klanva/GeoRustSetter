@@ -4,19 +4,20 @@ use std::process::Command;
 use image::{ImageBuffer, Rgb};
 
 use crate::buddy::{sync_buddy_files, BuddySyncDirection, BuddySyncOptions};
-use crate::error::GrsError;
+use crate::error::{classify_write_error, GrsError, WriteErrorKind};
 use crate::exiftool_pool::{discover_exiftool, ExifToolPool};
 use crate::jpeg_writer::{
     extract_jpeg_entropy_slice, read_jpeg_exif_app1_len, write_jpeg_metadata,
 };
 use crate::model::{
-    sidecar_xmp_path, FieldPatch, HeadingRef, JpegWriteMode, MetadataPatch, MetadataWriteJob,
-    PhotoFormat, RawWriteMode, WritePolicy,
+    sidecar_xmp_path, CameraInfo, FieldPatch, HeadingRef, JpegWriteMode, MetadataPatch,
+    MetadataWriteJob, PhotoFormat, PhotoRecord, RawWriteMode, WritePolicy,
 };
 use crate::mp4_writer::write_mp4_metadata;
 use crate::png_writer::{extract_png_idat_bytes, write_png_metadata};
 use crate::scanner::{read_all_tags, read_photo_metadata, scan_directory};
 use crate::writer::apply_metadata_batch;
+use crate::xmp::{write_xmp_sidecar, XmpData};
 
 /// Generate a valid encoded RGB JPEG in memory (no EXIF yet).
 fn generate_sample_jpeg_bytes(width: u32, height: u32) -> Vec<u8> {
@@ -1435,4 +1436,340 @@ fn test_tiff_embedded_xmp_and_bounded_raw_fallback() {
     assert!((geo.lat - 35.6762).abs() < 1e-4);
     assert!((geo.lon - 139.6503).abs() < 1e-4);
     assert_eq!(rec.location.city.as_deref(), Some("Tokyo"));
+}
+
+#[cfg(windows)]
+#[test]
+fn test_windows_preserves_both_ctime_and_mtime_across_all_writers() {
+    use std::os::windows::fs::FileTimesExt;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    // Distinct historical CreationTime (2019-03-15) and LastWriteTime (2021-07-20)
+    let ctime_orig = UNIX_EPOCH + Duration::from_secs(1_552_636_800);
+    let mtime_orig = UNIX_EPOCH + Duration::from_secs(1_626_790_500);
+
+    let set_both = |p: &Path| {
+        let f = std::fs::OpenOptions::new().write(true).open(p).unwrap();
+        let times = std::fs::FileTimes::new()
+            .set_created(ctime_orig)
+            .set_modified(mtime_orig);
+        f.set_times(times).unwrap();
+    };
+    let assert_preserved = |label: &str, p: &Path| {
+        let md = std::fs::metadata(p).unwrap();
+        let ct = md.created().unwrap();
+        let mt = md.modified().unwrap();
+        let c_diff = ct
+            .duration_since(ctime_orig)
+            .or_else(|e| Ok::<_, ()>(e.duration()))
+            .unwrap();
+        let m_diff = mt
+            .duration_since(mtime_orig)
+            .or_else(|e| Ok::<_, ()>(e.duration()))
+            .unwrap();
+        assert!(
+            c_diff <= Duration::from_secs(2),
+            "{label}: CreationTime shifted by {c_diff:?} (expected {ctime_orig:?}, got {ct:?})"
+        );
+        assert!(
+            m_diff <= Duration::from_secs(2),
+            "{label}: LastWriteTime shifted by {m_diff:?} (expected {mtime_orig:?}, got {mt:?})"
+        );
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let patch = MetadataPatch {
+        lat: FieldPatch::Set(48.8566),
+        lon: FieldPatch::Set(2.3522),
+        city: FieldPatch::Set("Paris".into()),
+        ..Default::default()
+    };
+    let default_policy = WritePolicy::default();
+    assert!(default_policy.preserve_ctime);
+    assert!(default_policy.preserve_mtime);
+
+    // 1. JPEG atomic splice
+    let jpg = dir.path().join("splice_ts.jpg");
+    std::fs::write(&jpg, generate_sample_jpeg_bytes(64, 48)).unwrap();
+    set_both(&jpg);
+    write_jpeg_metadata(&jpg, &patch, &default_policy).unwrap();
+    assert_preserved("JPEG splice", &jpg);
+
+    // 2. JPEG InPlaceXmpIfFits (second write fits inside 2048B padding)
+    let inplace_policy = WritePolicy {
+        jpeg_mode: JpegWriteMode::InPlaceXmpIfFits,
+        ..Default::default()
+    };
+    write_jpeg_metadata(
+        &jpg,
+        &MetadataPatch {
+            city: FieldPatch::Set("Lyon".into()),
+            ..Default::default()
+        },
+        &inplace_policy,
+    )
+    .unwrap();
+    assert_preserved("JPEG in-place", &jpg);
+
+    // 3. PNG atomic splice
+    let png = dir.path().join("png_ts.png");
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::new_rgb8(16, 16)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    std::fs::write(&png, &png_bytes).unwrap();
+    set_both(&png);
+    write_png_metadata(&png, &patch, &default_policy).unwrap();
+    assert_preserved("PNG", &png);
+
+    // 4. MP4 zero-copy append
+    let mp4 = dir.path().join("video_ts.mp4");
+    std::fs::write(&mp4, build_minimal_valid_mp4()).unwrap();
+    set_both(&mp4);
+    write_mp4_metadata(&mp4, &patch, &default_policy).unwrap();
+    assert_preserved("MP4", &mp4);
+
+    // 5. Existing XMP sidecar overwrite
+    let xmp_path = dir.path().join("sidecar_ts.xmp");
+    write_xmp_sidecar(&xmp_path, &XmpData::default()).unwrap();
+    set_both(&xmp_path);
+    write_xmp_sidecar(
+        &xmp_path,
+        &XmpData {
+            lat: Some(55.7558),
+            lon: Some(37.6173),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_preserved("XMP sidecar", &xmp_path);
+
+    // 6. ExifTool write (if installed)
+    if let Ok(pool) = ExifToolPool::auto(1) {
+        let jpg_et = dir.path().join("exiftool_ts.jpg");
+        std::fs::write(&jpg_et, generate_sample_jpeg_bytes(64, 48)).unwrap();
+        set_both(&jpg_et);
+        pool.apply_patch(&jpg_et, &patch, &default_policy).unwrap();
+        assert_preserved("ExifTool", &jpg_et);
+    }
+    let _ = SystemTime::now();
+}
+
+#[test]
+fn test_mp4_eof_size_zero_mdat_and_trailing_zero_pad() {
+    fn mk_box(fcc: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut b = Vec::with_capacity(8 + payload.len());
+        b.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+        b.extend_from_slice(fcc);
+        b.extend_from_slice(payload);
+        b
+    }
+
+    // ftyp + moov (before mdat) + size32==0 mdat (extending to EOF) + wait: test separate trailing zeros too!
+    let mut ftyp_pay = Vec::new();
+    ftyp_pay.extend_from_slice(b"qt  ");
+    ftyp_pay.extend_from_slice(&0u32.to_be_bytes());
+    ftyp_pay.extend_from_slice(b"qt  ");
+    let ftyp = mk_box(b"ftyp", &ftyp_pay);
+
+    let mut mvhd_pay = vec![0u8; 100];
+    mvhd_pay[12..16].copy_from_slice(&1000u32.to_be_bytes());
+    let moov = mk_box(b"moov", &mk_box(b"mvhd", &mvhd_pay));
+
+    // EOF-extending mdat (size32 == 0)
+    let mut mdat_eof = Vec::new();
+    mdat_eof.extend_from_slice(&0u32.to_be_bytes());
+    mdat_eof.extend_from_slice(b"mdat");
+    mdat_eof.extend_from_slice(&vec![0x77u8; 512]);
+
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&ftyp);
+    bytes.extend_from_slice(&moov);
+    bytes.extend_from_slice(&mdat_eof);
+
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("size_zero_mdat.mov");
+    std::fs::write(&p, &bytes).unwrap();
+
+    write_mp4_metadata(
+        &p,
+        &MetadataPatch {
+            lat: FieldPatch::Set(27.9158),
+            lon: FieldPatch::Set(34.3299),
+            ..Default::default()
+        },
+        &WritePolicy::default(),
+    )
+    .unwrap();
+
+    let rec = read_photo_metadata(&p).unwrap();
+    let g = rec.geo.expect("size32==0 mdat video should retain readable moov & GPS");
+    assert!((g.lat - 27.9158).abs() < 1e-4);
+    assert!((g.lon - 34.3299).abs() < 1e-4);
+
+    // Append 64 bytes of trailing zero padding and re-save: must trim zeros and keep GPS readable!
+    {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+        f.write_all(&[0u8; 64]).unwrap();
+    }
+    write_mp4_metadata(
+        &p,
+        &MetadataPatch {
+            lat: FieldPatch::Set(55.7558),
+            lon: FieldPatch::Set(37.6173),
+            ..Default::default()
+        },
+        &WritePolicy::default(),
+    )
+    .unwrap();
+    let rec2 = read_photo_metadata(&p).unwrap();
+    let g2 = rec2.geo.expect("trailing zeros trimmed cleanly");
+    assert!((g2.lat - 55.7558).abs() < 1e-4);
+}
+
+#[test]
+fn test_mp4_preserves_mdir_meta_and_declines_fragmented_moof() {
+    fn mk_box(fcc: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut b = Vec::with_capacity(8 + payload.len());
+        b.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+        b.extend_from_slice(fcc);
+        b.extend_from_slice(payload);
+        b
+    }
+
+    // 1. mdir preservation
+    let mut ftyp_pay = Vec::new();
+    ftyp_pay.extend_from_slice(b"isom");
+    ftyp_pay.extend_from_slice(&512u32.to_be_bytes());
+    ftyp_pay.extend_from_slice(b"isommp42");
+    let ftyp = mk_box(b"ftyp", &ftyp_pay);
+    let mdat = mk_box(b"mdat", &vec![0x11u8; 256]);
+    let mut hdlr_pay = vec![0u8; 25];
+    hdlr_pay[8..12].copy_from_slice(b"mdir");
+    let ilst_marker = mk_box(b"\xa9too", &mk_box(b"data", b"\x00\x00\x00\x01\x00\x00\x00\x00GRS-TEST-MDIR"));
+    let mut meta_pay = vec![0u8; 4]; // FullBox
+    meta_pay.extend_from_slice(&mk_box(b"hdlr", &hdlr_pay));
+    meta_pay.extend_from_slice(&mk_box(b"ilst", &ilst_marker));
+    let mut moov_pay = mk_box(b"mvhd", &[0u8; 100]);
+    moov_pay.extend_from_slice(&mk_box(b"meta", &meta_pay));
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&ftyp);
+    bytes.extend_from_slice(&mdat);
+    bytes.extend_from_slice(&mk_box(b"moov", &moov_pay));
+
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("mdir.mp4");
+    std::fs::write(&p, &bytes).unwrap();
+    write_mp4_metadata(
+        &p,
+        &MetadataPatch {
+            lat: FieldPatch::Set(48.8566),
+            lon: FieldPatch::Set(2.3522),
+            ..Default::default()
+        },
+        &WritePolicy::default(),
+    )
+    .unwrap();
+    let after = std::fs::read(&p).unwrap();
+    assert!(
+        after.windows(b"GRS-TEST-MDIR".len()).any(|w| w == b"GRS-TEST-MDIR"),
+        "Existing mdir moov/meta payload must survive GPS write!"
+    );
+
+    // 2. Fragmented MP4 (`moof`) declined cleanly so writer.rs routes to ExifTool fallback
+    let mut frag = Vec::new();
+    frag.extend_from_slice(&ftyp);
+    frag.extend_from_slice(&mk_box(b"moov", &mk_box(b"mvhd", &[0u8; 100])));
+    frag.extend_from_slice(&mk_box(b"moof", &[0u8; 16]));
+    let fp = dir.path().join("frag.mp4");
+    std::fs::write(&fp, &frag).unwrap();
+    let err = write_mp4_metadata(
+        &fp,
+        &MetadataPatch {
+            lat: FieldPatch::Set(1.0),
+            lon: FieldPatch::Set(2.0),
+            ..Default::default()
+        },
+        &WritePolicy::default(),
+    )
+    .unwrap_err();
+    let failure = classify_write_error(&fp, PhotoFormat::Mp4, &err.to_string());
+    assert_eq!(failure.kind, WriteErrorKind::UnsupportedVideoContainer);
+}
+
+#[test]
+fn test_classify_write_error_variants() {
+    let p = Path::new("clip.mp4");
+    assert_eq!(
+        classify_write_error(p, PhotoFormat::Mp4, "I/O error (os error 32) sharing violation").kind,
+        WriteErrorKind::FileLocked
+    );
+    assert_eq!(
+        classify_write_error(p, PhotoFormat::Mp4, "Access is denied (os error 5)").kind,
+        WriteErrorKind::ReadOnly
+    );
+    assert_eq!(
+        classify_write_error(p, PhotoFormat::Mp4, "ExifTool executable not found").kind,
+        WriteErrorKind::ExifToolMissing
+    );
+    assert_eq!(
+        classify_write_error(p, PhotoFormat::Mp4, "0 image files updated").kind,
+        WriteErrorKind::ExifToolFailed
+    );
+    assert_eq!(
+        classify_write_error(p, PhotoFormat::Mp4, "not enough space (os error 112)").kind,
+        WriteErrorKind::DiskFull
+    );
+}
+
+#[test]
+fn test_camera_info_megapixels_and_effective_dimensions_and_v01_backcompat() {
+    let mut cam = CameraInfo {
+        width: Some(6000),
+        height: Some(4000),
+        orientation: 6,
+        ..Default::default()
+    };
+    assert_eq!(cam.effective_dimensions(), Some((4000, 6000)));
+    assert!((cam.megapixels().unwrap() - 24.0).abs() < 0.01);
+    cam.orientation = 1;
+    assert_eq!(cam.effective_dimensions(), Some((6000, 4000)));
+
+    let skel = PhotoRecord::skeleton_from_stat(
+        PathBuf::from("IMG_0001.JPG"),
+        1234,
+        100,
+        Some(90),
+        PhotoFormat::Jpeg,
+    );
+    assert!(!skel.metadata_loaded);
+    assert_eq!(skel.ctime_ns, Some(90));
+
+    // Legacy v0.1.0 JSON without `ctime_ns` and `metadata_loaded` must deserialize cleanly.
+    let mut val = serde_json::to_value(&skel).unwrap();
+    val.as_object_mut().unwrap().remove("ctime_ns");
+    val.as_object_mut().unwrap().remove("metadata_loaded");
+    let loaded: PhotoRecord = serde_json::from_value(val).unwrap();
+    assert_eq!(loaded.ctime_ns, None);
+    assert!(loaded.metadata_loaded);
+}
+
+#[test]
+fn test_scanner_parse_taken_at_unix_ms_formats_and_non_ascii_safety() {
+    use crate::scanner::parse_taken_at_unix_ms;
+    assert_eq!(
+        parse_taken_at_unix_ms("2025-07-15T20:20:30+0300", None),
+        parse_taken_at_unix_ms("2025-07-15T20:20:30+03:00", None)
+    );
+    assert_eq!(
+        parse_taken_at_unix_ms("2025:07:15 20:20:30+03:00", None),
+        parse_taken_at_unix_ms("2025-07-15T17:20:30Z", None)
+    );
+    let ms_frac = parse_taken_at_unix_ms("2025:07:15 20:20:30.456", None).unwrap();
+    let ms_base = parse_taken_at_unix_ms("2025:07:15 20:20:30", None).unwrap();
+    assert_eq!(ms_frac - ms_base, 456);
+    assert!(parse_taken_at_unix_ms("2025:07:15 20:20:30.123456+0300", None).is_some());
+    // Must never panic on non-ASCII strings >= 25 bytes
+    assert!(parse_taken_at_unix_ms("Дата съёмки неизвестна совсем", None).is_none());
 }

@@ -2,7 +2,6 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::OnceLock;
-use std::time::SystemTime;
 
 use crate::error::{GrsError, GrsResult};
 use crate::jpeg_writer::{
@@ -11,6 +10,7 @@ use crate::jpeg_writer::{
 };
 use crate::model::{FieldPatch, MetadataPatch, WritePolicy};
 use crate::scanner::read_photo_metadata;
+use crate::timestamps::{retry_on_sharing_violation, FileTimestamps};
 use crate::xmp::{self, validate_patch_coords, XmpData};
 
 const PNG_SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
@@ -47,7 +47,7 @@ pub fn write_png_metadata(
         path: path.display().to_string(),
         source,
     })?;
-    let orig_mtime: Option<SystemTime> = orig_meta.modified().ok();
+    let orig_timestamps = FileTimestamps::from_metadata(&orig_meta);
 
     let current_record = read_photo_metadata(path)?;
 
@@ -291,6 +291,11 @@ pub fn write_png_metadata(
                 path: bak_path.display().to_string(),
                 source,
             })?;
+            let _ = orig_timestamps.apply_to_path(
+                bak_path,
+                policy.preserve_ctime,
+                policy.preserve_mtime,
+            );
         }
     }
 
@@ -353,15 +358,28 @@ pub fn write_png_metadata(
 
     drop(src_file);
 
-    if policy.preserve_mtime {
-        if let Some(mt) = orig_mtime {
-            let _ = tmp.as_file().set_modified(mt);
-        }
-    }
+    // Apply BOTH CreationTime and LastWriteTime BEFORE MoveFileExW(REPLACE_EXISTING)
+    let _ = orig_timestamps.apply_to_file(
+        tmp.as_file(),
+        policy.preserve_ctime,
+        policy.preserve_mtime,
+    );
 
-    tmp.persist(path).map_err(|e| GrsError::Io {
+    let mut pending_tmp = Some(tmp);
+    retry_on_sharing_violation(|| {
+        let t = pending_tmp.take().expect("tmp present");
+        match t.persist(path) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                let err = e.error;
+                pending_tmp = Some(e.file);
+                Err(err)
+            }
+        }
+    })
+    .map_err(|source| GrsError::Io {
         path: path.display().to_string(),
-        source: e.error,
+        source,
     })?;
 
     Ok(PngWriteResult { bytes_written })

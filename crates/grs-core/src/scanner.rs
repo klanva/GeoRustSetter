@@ -4,7 +4,6 @@ use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::UNIX_EPOCH;
 
 use chrono::{DateTime, NaiveDateTime};
 use nom_exif::{
@@ -20,6 +19,7 @@ use crate::model::{
     sidecar_xmp_path, CameraInfo, EditorialInfo, GeoPoint, HeadingRef, LocationInfo, PhotoFormat,
     PhotoRecord, RawTagEntry, ScanProgress,
 };
+use crate::timestamps::{metadata_ctime_ns, metadata_mtime_ns};
 use crate::xmp::{self, JPEG_XMP_PREFIX};
 
 thread_local! {
@@ -154,8 +154,16 @@ pub(crate) fn read_jpeg_headers(path: &Path) -> GrsResult<JpegHeaderSegments> {
     Ok(out)
 }
 
+/// Read photo metadata using a pre-indexed sidecar set (zero failed `CreateFileW` probes on Windows).
+pub fn read_photo_metadata_with_known_sidecars(
+    path: &Path,
+    known_sidecars: &HashSet<String>,
+) -> GrsResult<PhotoRecord> {
+    read_photo_metadata_impl(path, true, Some(known_sidecars))
+}
+
 /// Normalize a path key for case-insensitive sidecar lookup on Windows.
-fn sidecar_lookup_key(path: &Path) -> String {
+pub fn sidecar_lookup_key(path: &Path) -> String {
     #[cfg(windows)]
     {
         path.to_string_lossy().to_lowercase()
@@ -200,6 +208,8 @@ pub(crate) fn build_record_from_jpeg_parts(
         file_name,
         file_size,
         mtime_ns,
+        ctime_ns: None,
+        metadata_loaded: true,
         format: PhotoFormat::Jpeg,
         has_sidecar_xmp: false,
         sidecar_path: None,
@@ -249,12 +259,8 @@ fn read_photo_metadata_impl(
         source,
     })?;
     let file_size = meta.len();
-    let mtime_ns = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos().min(i64::MAX as u128) as i64)
-        .unwrap_or(0);
+    let mtime_ns = metadata_mtime_ns(&meta);
+    let ctime_ns = metadata_ctime_ns(&meta);
 
     let format = PhotoFormat::from_path(path).unwrap_or(PhotoFormat::Other);
     let file_name = path
@@ -267,6 +273,8 @@ fn read_photo_metadata_impl(
         file_name,
         file_size,
         mtime_ns,
+        ctime_ns,
+        metadata_loaded: true,
         format,
         has_sidecar_xmp: false,
         sidecar_path: None,
@@ -338,6 +346,14 @@ fn read_photo_metadata_impl(
                 record.camera.height = Some(h);
             }
         }
+        if format == PhotoFormat::Webp
+            && (record.camera.width.is_none() || record.camera.height.is_none())
+        {
+            if let Some((w, h)) = read_webp_dimensions(path) {
+                record.camera.width = Some(w);
+                record.camera.height = Some(h);
+            }
+        }
         // Extract embedded XMP in DNG/TIFF (tag 0x02BC XMLPacket), PNG (iTXt), or WebP (XMP chunk)
         if let Some(xmp_bytes) = read_non_jpeg_embedded_xmp(path, format) {
             match xmp::parse_xmp(&xmp_bytes) {
@@ -369,7 +385,15 @@ fn finalize_record(record: &mut PhotoRecord, warnings: Vec<String>) {
         if record.tz_offset.is_none() {
             record.tz_offset = extract_tz_from_iso(taken);
         }
-        record.taken_at_unix_ms = parse_taken_at_unix_ms(taken, record.tz_offset.as_deref());
+        if record.taken_at_unix_ms.is_none() {
+            record.taken_at_unix_ms = parse_taken_at_unix_ms(taken, record.tz_offset.as_deref());
+        } else if let Some(parsed_ms) = parse_taken_at_unix_ms(taken, record.tz_offset.as_deref()) {
+            // Keep existing subsecond precision when seconds match.
+            let prev_ms = record.taken_at_unix_ms.unwrap_or(parsed_ms);
+            if prev_ms.div_euclid(1000) != parsed_ms.div_euclid(1000) {
+                record.taken_at_unix_ms = Some(parsed_ms);
+            }
+        }
     }
 
     if !warnings.is_empty() {
@@ -440,6 +464,8 @@ pub fn scan_directory(
                         .unwrap_or_default(),
                     file_size: 0,
                     mtime_ns: 0,
+                    ctime_ns: None,
+                    metadata_loaded: true,
                     format: PhotoFormat::from_path(path).unwrap_or(PhotoFormat::Other),
                     has_sidecar_xmp: false,
                     sidecar_path: None,
@@ -714,6 +740,67 @@ fn read_png_ihdr_dimensions(path: &Path) -> Option<(u32, u32)> {
     let w = u32::from_be_bytes([buf[16], buf[17], buf[18], buf[19]]);
     let h = u32::from_be_bytes([buf[20], buf[21], buf[22], buf[23]]);
     (w > 0 && h > 0).then_some((w, h))
+}
+
+/// Extract WebP canvas dimensions from `VP8X`, `VP8L`, or lossy `VP8 ` RIFF header chunks.
+fn read_webp_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let mut file = File::open(path).ok()?;
+    let mut buf = [0u8; 32];
+    let n = file.read(&mut buf).ok()?;
+    if n < 24 || &buf[0..4] != b"RIFF" || &buf[8..12] != b"WEBP" {
+        return None;
+    }
+    let chunk = &buf[12..16];
+    let (w, h) = match chunk {
+        b"VP8X" if n >= 30 => {
+            let w = 1 + u32::from_le_bytes([buf[24], buf[25], buf[26], 0]);
+            let h = 1 + u32::from_le_bytes([buf[27], buf[28], buf[29], 0]);
+            (w, h)
+        }
+        b"VP8L" if n >= 25 && buf[20] == 0x2F => {
+            let b0 = buf[21] as u32;
+            let b1 = buf[22] as u32;
+            let b2 = buf[23] as u32;
+            let b3 = buf[24] as u32;
+            let w = 1 + (((b1 & 0x3F) << 8) | b0);
+            let h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6));
+            (w, h)
+        }
+        b"VP8 " if n >= 30 && buf[23] == 0x9D && buf[24] == 0x01 && buf[25] == 0x2A => {
+            let w = u16::from_le_bytes([buf[26], buf[27]]) as u32 & 0x3FFF;
+            let h = u16::from_le_bytes([buf[28], buf[29]]) as u32 & 0x3FFF;
+            (w, h)
+        }
+        _ => return None,
+    };
+    (w > 0 && h > 0).then_some((w, h))
+}
+
+fn format_shutter_rational(num: u32, den: u32) -> Option<String> {
+    if num == 0 || den == 0 {
+        return None;
+    }
+    if num >= den {
+        let secs = num as f64 / den as f64;
+        return Some(format_seconds_trimmed(secs));
+    }
+    let recip = den as f64 / num as f64;
+    let denom = recip.round() as u32;
+    if num == 1 || (recip - denom as f64).abs() < 0.05 {
+        Some(format!("1/{denom}"))
+    } else {
+        Some(format_seconds_trimmed(num as f64 / den as f64))
+    }
+}
+
+fn format_seconds_trimmed(secs: f64) -> String {
+    let raw = if secs >= 1.0 {
+        format!("{secs:.1}")
+    } else {
+        format!("{secs:.2}")
+    };
+    let trimmed = raw.trim_end_matches('0').trim_end_matches('.');
+    format!("{trimmed}s")
 }
 
 fn parse_track_via_nom(path: &Path) -> Option<nom_exif::TrackInfo> {
@@ -1077,18 +1164,23 @@ fn populate_record_from_nom_exif(exif: &Exif, record: &mut PhotoRecord) {
             record.camera.aperture = Some(v as f32);
         }
     }
+    if record.camera.aperture.is_none() {
+        if let Some(apex) = exif
+            .get(ExifTag::ApertureValue)
+            .and_then(|v| v.try_as_float())
+        {
+            if apex.is_finite() && (-2.0..=16.0).contains(&apex) {
+                let fnum = 2.0_f64.powf(apex / 2.0);
+                if fnum.is_finite() && fnum > 0.0 {
+                    record.camera.aperture = Some(fnum as f32);
+                }
+            }
+        }
+    }
     if let Some(v) = exif.get(ExifTag::ExposureTime) {
         if let Some(ur) = v.as_urational() {
-            let num = ur.numerator();
-            let den = ur.denominator();
-            if den > 0 && num > 0 {
-                if num >= den {
-                    let secs = num as f64 / den as f64;
-                    record.camera.shutter = Some(format!("{secs:.1}s"));
-                } else {
-                    let denom = (den as f64 / num as f64).round() as u32;
-                    record.camera.shutter = Some(format!("1/{denom}"));
-                }
+            if let Some(s) = format_shutter_rational(ur.numerator(), ur.denominator()) {
+                record.camera.shutter = Some(s);
             }
         }
     }
@@ -1102,6 +1194,16 @@ fn populate_record_from_nom_exif(exif: &Exif, record: &mut PhotoRecord) {
                 if first > 0 {
                     record.camera.iso = Some(first as u32);
                 }
+            }
+        }
+    }
+    if record.camera.iso.is_none() {
+        if let Some(iso) = exif
+            .get(ExifTag::RecommendedExposureIndex)
+            .and_then(|v| v.try_as_integer())
+        {
+            if iso > 0 {
+                record.camera.iso = Some(iso as u32);
             }
         }
     }
@@ -1143,6 +1245,13 @@ fn populate_record_from_nom_exif(exif: &Exif, record: &mut PhotoRecord) {
         record.tz_offset = tz;
     }
 
+    let subsec_ms: i64 = exif
+        .get(ExifTag::SubSecTimeOriginal)
+        .or_else(|| exif.get(ExifTag::SubSecTimeDigitized))
+        .and_then(|v| v.as_str())
+        .and_then(parse_subsec_millis)
+        .unwrap_or(0);
+
     let dt_entry = exif
         .get(ExifTag::DateTimeOriginal)
         .or_else(|| exif.get(ExifTag::CreateDate))
@@ -1155,16 +1264,35 @@ fn populate_record_from_nom_exif(exif: &Exif, record: &mut PhotoRecord) {
                     if record.tz_offset.is_none() {
                         record.tz_offset = Some(aware.offset().to_string());
                     }
-                    record.taken_at_unix_ms = Some(aware.timestamp_millis());
+                    let base_ms = aware.timestamp_millis();
+                    record.taken_at_unix_ms = Some(if base_ms.rem_euclid(1000) == 0 {
+                        base_ms + subsec_ms
+                    } else {
+                        base_ms
+                    });
                 }
                 ExifDateTime::Naive(naive) => {
                     record.taken_at = Some(naive.format("%Y:%m:%d %H:%M:%S").to_string());
+                    if subsec_ms > 0 {
+                        if let Some(ms) =
+                            parse_taken_at_unix_ms(record.taken_at.as_deref().unwrap_or(""), record.tz_offset.as_deref())
+                        {
+                            record.taken_at_unix_ms = Some(ms + subsec_ms);
+                        }
+                    }
                 }
             }
         } else if let Some(s) = ev.as_str() {
             let trimmed = s.trim();
             if !trimmed.is_empty() {
                 record.taken_at = Some(trimmed.to_string());
+                if subsec_ms > 0 {
+                    if let Some(ms) =
+                        parse_taken_at_unix_ms(trimmed, record.tz_offset.as_deref())
+                    {
+                        record.taken_at_unix_ms = Some(ms + subsec_ms);
+                    }
+                }
             }
         }
     }
@@ -1381,9 +1509,43 @@ fn populate_record_from_kamadak_fields(fields: &[exif::Field], record: &mut Phot
             }
         }
     }
+    if record.camera.aperture.is_none() {
+        if let Some(f) = get_primary(Tag::ApertureValue) {
+            if let Value::Rational(v) = &f.value {
+                if let Some(r) = v.first() {
+                    if r.denom > 0 {
+                        let fnum = 2.0_f64.powf(r.to_f64() / 2.0);
+                        if fnum.is_finite() && fnum > 0.0 {
+                            record.camera.aperture = Some(fnum as f32);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(f) = get_primary(Tag::ExposureTime) {
+        if let Value::Rational(v) = &f.value {
+            if let Some(r) = v.first() {
+                if let Some(s) = format_shutter_rational(r.num, r.denom) {
+                    record.camera.shutter = Some(s);
+                }
+            }
+        }
+    }
     if let Some(f) = get_primary(Tag::PhotographicSensitivity) {
         if let Some(v) = f.value.get_uint(0) {
-            record.camera.iso = Some(v);
+            if v > 0 {
+                record.camera.iso = Some(v);
+            }
+        }
+    }
+    if record.camera.iso.is_none() {
+        if let Some(f) = get_primary(Tag::RecommendedExposureIndex) {
+            if let Some(v) = f.value.get_uint(0) {
+                if v > 0 {
+                    record.camera.iso = Some(v);
+                }
+            }
         }
     }
     if let Some(f) = get_primary(Tag::Orientation) {
@@ -1533,14 +1695,33 @@ fn merge_sidecar_if_present(
     }
 }
 
+fn parse_subsec_millis(raw: &str) -> Option<i64> {
+    let digits: String = raw.trim().chars().take_while(|c| c.is_ascii_digit()).take(3).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let padded = format!("{digits:0<3}");
+    padded.parse::<i64>().ok().filter(|&v| (0..1000).contains(&v))
+}
+
 fn extract_tz_from_iso(s: &str) -> Option<String> {
     let t = s.trim();
-    if t.ends_with('Z') {
+    if t.ends_with('Z') || t.ends_with('z') {
         return Some("+00:00".into());
     }
-    if t.len() >= 25 {
-        let tail = &t[19..];
+    if t.len() >= 24 && t.is_char_boundary(19) {
+        // Strip optional fractional seconds `.123456` right after index 19.
+        let mut tail = &t[19..];
+        if let Some(rest) = tail.strip_prefix('.') {
+            let skip = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+            tail = &rest[skip..];
+        }
         if tail.starts_with('+') || tail.starts_with('-') {
+            let bytes = tail.as_bytes();
+            if bytes.len() == 5 && bytes[1..5].iter().all(|b| b.is_ascii_digit()) {
+                // Normalize compact +0300 -> +03:00
+                return Some(format!("{}:{}", &tail[..3], &tail[3..5]));
+            }
             return Some(tail.to_string());
         }
     }
@@ -1549,26 +1730,87 @@ fn extract_tz_from_iso(s: &str) -> Option<String> {
 
 pub(crate) fn parse_taken_at_unix_ms(taken_at: &str, tz_offset: Option<&str>) -> Option<i64> {
     let trimmed = taken_at.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // 1. Direct RFC3339 (handles fractional seconds, `Z`, and `+HH:MM` offsets).
     if let Ok(dt) = DateTime::parse_from_rfc3339(trimmed) {
         return Some(dt.timestamp_millis());
     }
-    if let Some(tz) = tz_offset {
-        let tz_clean = tz.trim();
-        let combined = format!("{trimmed} {tz_clean}");
-        if let Ok(dt) = DateTime::parse_from_str(&combined, "%Y:%m:%d %H:%M:%S %:z")
-            .or_else(|_| DateTime::parse_from_str(&combined, "%Y:%m:%d %H:%M:%S %z"))
-            .or_else(|_| DateTime::parse_from_str(&combined, "%Y-%m-%dT%H:%M:%S %:z"))
-        {
-            return Some(dt.timestamp_millis());
+
+    // 2. Strip optional fractional seconds `.123456` cleanly while keeping any trailing TZ.
+    let (core_without_frac, frac_ms) = split_fractional_seconds(trimmed);
+
+    // 3. Direct timestamp with embedded timezone (colon `+03:00`, compact `+0300`, or trailing `Z`).
+    for fmt in [
+        "%Y:%m:%d %H:%M:%S%:z",
+        "%Y:%m:%d %H:%M:%S%z",
+        "%Y-%m-%dT%H:%M:%S%:z",
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%d %H:%M:%S%:z",
+        "%Y-%m-%d %H:%M:%S%z",
+    ] {
+        if let Ok(dt) = DateTime::parse_from_str(&core_without_frac, fmt) {
+            return Some(dt.timestamp_millis() + frac_ms);
         }
     }
-    if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, "%Y:%m:%d %H:%M:%S")
-        .or_else(|_| NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M:%S"))
-        .or_else(|_| NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S"))
+    if let Some(no_z) = core_without_frac
+        .strip_suffix('Z')
+        .or_else(|| core_without_frac.strip_suffix('z'))
     {
-        return Some(naive.and_utc().timestamp_millis());
+        for fmt in [
+            "%Y:%m:%d %H:%M:%S",
+            "%Y-%m-%dT%H:%M:%S",
+            "%Y-%m-%d %H:%M:%S",
+        ] {
+            if let Ok(naive) = NaiveDateTime::parse_from_str(no_z.trim(), fmt) {
+                return Some(naive.and_utc().timestamp_millis() + frac_ms);
+            }
+        }
+    }
+
+    // 4. Separate `tz_offset` parameter (colon `+03:00` or compact `+0300`).
+    if let Some(tz) = tz_offset {
+        let tz_clean = tz.trim();
+        let combined = format!("{core_without_frac} {tz_clean}");
+        for fmt in [
+            "%Y:%m:%d %H:%M:%S %:z",
+            "%Y:%m:%d %H:%M:%S %z",
+            "%Y-%m-%dT%H:%M:%S %:z",
+            "%Y-%m-%dT%H:%M:%S %z",
+            "%Y-%m-%d %H:%M:%S %:z",
+            "%Y-%m-%d %H:%M:%S %z",
+        ] {
+            if let Ok(dt) = DateTime::parse_from_str(&combined, fmt) {
+                return Some(dt.timestamp_millis() + frac_ms);
+            }
+        }
+    }
+
+    // 5. Naive local/UTC fallback.
+    if let Ok(naive) = NaiveDateTime::parse_from_str(&core_without_frac, "%Y:%m:%d %H:%M:%S")
+        .or_else(|_| NaiveDateTime::parse_from_str(&core_without_frac, "%Y-%m-%dT%H:%M:%S"))
+        .or_else(|_| NaiveDateTime::parse_from_str(&core_without_frac, "%Y-%m-%d %H:%M:%S"))
+    {
+        return Some(naive.and_utc().timestamp_millis() + frac_ms);
     }
     None
+}
+
+fn split_fractional_seconds(s: &str) -> (String, i64) {
+    if s.len() > 20 && s.is_char_boundary(19) && s.as_bytes()[19] == b'.' {
+        let after_dot = &s[20..];
+        let digit_len = after_dot.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digit_len > 0 {
+            let ms = parse_subsec_millis(&after_dot[..digit_len]).unwrap_or(0);
+            let mut out = String::with_capacity(s.len() - digit_len - 1);
+            out.push_str(&s[..19]);
+            out.push_str(&after_dot[digit_len..]);
+            return (out, ms);
+        }
+    }
+    (s.to_string(), 0)
 }
 
 fn classify_exif_group(kind: IfdKind, tag_name: &str) -> &'static str {

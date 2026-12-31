@@ -29,6 +29,8 @@ fn make_photo(
         file_name,
         file_size: size,
         mtime_ns,
+        ctime_ns: None,
+        metadata_loaded: true,
         format,
         has_sidecar_xmp: format.is_raw(),
         sidecar_path: None,
@@ -1204,4 +1206,96 @@ fn get_folder_photos_10k_warm_reload_and_parallel_paths_speed() {
     assert_eq!(loaded_by_paths.len(), 10_000);
     assert_eq!(loaded_by_paths[0].path, all_paths[0]);
     assert_eq!(loaded_by_paths[9_999].path, all_paths[9_999]);
+}
+
+#[test]
+fn test_migrate_schema_adds_ctime_ns_on_legacy_v01_db() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("legacy.db");
+
+    // Simulate legacy v0.1.0 photos table WITHOUT `ctime_ns` column.
+    {
+        let conn = rusqlite::Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE photos (
+                id               INTEGER PRIMARY KEY,
+                path             TEXT UNIQUE NOT NULL,
+                dir_path         TEXT NOT NULL,
+                file_name        TEXT NOT NULL,
+                file_size        INTEGER NOT NULL,
+                mtime_ns         INTEGER NOT NULL,
+                format           TEXT NOT NULL,
+                has_sidecar      INTEGER NOT NULL DEFAULT 0,
+                taken_at         TEXT,
+                taken_at_unix_ms INTEGER,
+                has_gps          INTEGER NOT NULL DEFAULT 0,
+                lat              REAL,
+                lon              REAL,
+                altitude_m       REAL,
+                heading_deg      REAL,
+                city             TEXT,
+                state            TEXT,
+                country          TEXT,
+                country_code     TEXT,
+                sublocation      TEXT,
+                camera_make      TEXT,
+                camera_model     TEXT,
+                rating           INTEGER,
+                caption          TEXT,
+                keywords_json    TEXT NOT NULL DEFAULT '[]',
+                search_text_lc   TEXT NOT NULL DEFAULT '',
+                record_json      TEXT NOT NULL
+            );",
+        )
+        .unwrap();
+    }
+
+    // Reopening via CatalogDb::open must run idempotent migrate_schema without error.
+    let db = CatalogDb::open(&db_path).unwrap();
+    let mut rec = make_photo(
+        dir.path().join("legacy_photo.jpg"),
+        PhotoFormat::Jpeg,
+        4096,
+        1_700_000_000_000,
+        Some((48.8566, 2.3522)),
+    );
+    rec.ctime_ns = Some(1_600_000_000_000);
+    assert_eq!(db.upsert_photos(&[rec.clone()]).unwrap(), 1);
+    let fetched = db.get_photo(&rec.path).unwrap().unwrap();
+    assert_eq!(fetched.ctime_ns, Some(1_600_000_000_000));
+}
+
+#[test]
+fn test_clear_photo_cache_preserves_favorites_and_templates() {
+    let db = CatalogDb::open_in_memory().unwrap();
+    let rec = make_photo(
+        r"C:\Photos\trip.jpg",
+        PhotoFormat::Jpeg,
+        2048,
+        100,
+        Some((27.9158, 34.3299)),
+    );
+    db.upsert_photos(&[rec]).unwrap();
+
+    db.create_favorite(&NewFavoriteLocation {
+        name: "Sharm".into(),
+        lat: 27.9158,
+        lon: 34.3299,
+        altitude_m: None,
+        radius_m: 500.0,
+        sublocation: None,
+        city: Some("Sharm El Sheikh".into()),
+        state: None,
+        country: Some("Egypt".into()),
+        country_code: Some("EG".into()),
+    })
+    .unwrap();
+    db.create_template("Travel", &grs_core::MetadataPatch::default())
+        .unwrap();
+
+    let deleted = db.clear_photo_cache().unwrap();
+    assert_eq!(deleted, 1);
+    assert_eq!(db.count(&CatalogFilter::default()).unwrap(), 0);
+    assert_eq!(db.list_favorites().unwrap().len(), 1);
+    assert_eq!(db.list_templates().unwrap().len(), 1);
 }

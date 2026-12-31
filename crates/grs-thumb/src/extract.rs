@@ -94,6 +94,15 @@ impl ExtractedImage {
 ///   reading sensor data or demosaicing, with `rawler` fallback for proprietary layouts.
 /// - Stage 3: Returns full JPEG bytes or signals full decode fallback for PNG/WebP/plain TIFF.
 pub fn extract_image_source(path: &Path, variant: ThumbVariant) -> Result<ExtractedImage> {
+    extract_image_source_with_ffmpeg(path, variant, None)
+}
+
+/// Same as [`extract_image_source`], optionally invoking `ffmpeg` for MP4/MOV video frames.
+pub fn extract_image_source_with_ffmpeg(
+    path: &Path,
+    variant: ThumbVariant,
+    ffmpeg_path: Option<&Path>,
+) -> Result<ExtractedImage> {
     let mut file = File::open(path).map_err(|e| ThumbError::io(path, e))?;
     let file_len = file
         .metadata()
@@ -192,10 +201,19 @@ pub fn extract_image_source(path: &Path, variant: ThumbVariant) -> Result<Extrac
     }
 
     // MP4 / MOV / M4V: extract embedded QuickTime `covr` JPEG/PNG atom (O(1) mdat skip),
-    // falling back to a crisp 320x200 Darkroom Neutral video-card JPEG!
+    // then optional `ffmpeg` frame grab, falling back to a crisp 320x200 Darkroom video card!
     if is_mp4_mov_magic(magic_slice, is_mp4_mov_extension(path)) {
         if let Some(cover) = scan_mp4_covr_preview(&mut file, file_len, path) {
             return Ok(cover);
+        }
+        if let Some(ff) = ffmpeg_path {
+            if let Some(frame_jpeg) = extract_video_frame_via_ffmpeg(ff, path, variant) {
+                return Ok(ExtractedImage::Jpeg {
+                    bytes: frame_jpeg,
+                    orientation: 1,
+                    stage: ExtractionStage::RawPreview,
+                });
+            }
         }
         let (width, height, pixels) = render_video_card_rgb8();
         return Ok(ExtractedImage::Rgb8 {
@@ -2173,6 +2191,99 @@ fn triangle_signed_distance(px: f32, py: f32, a: (f32, f32), b: (f32, f32), c: (
 
     let dist = min_dist_sq.sqrt();
     if inside { -dist } else { dist }
+}
+
+fn extract_video_frame_via_ffmpeg(
+    ffmpeg: &Path,
+    video_path: &Path,
+    variant: ThumbVariant,
+) -> Option<Vec<u8>> {
+    let max_edge = variant.max_edge().max(320);
+    // Try at 1s first (skips fade-from-black intros); fall back to 0s for sub-second clips.
+    for seek in ["1", "0"] {
+        if let Some(bytes) = run_ffmpeg_grab_once(ffmpeg, video_path, seek, max_edge) {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+fn run_ffmpeg_grab_once(
+    ffmpeg: &Path,
+    video_path: &Path,
+    seek_secs: &str,
+    max_edge: u32,
+) -> Option<Vec<u8>> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let vf = format!("scale='min({max_edge},iw)':-2");
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args([
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-ss",
+        seek_secs,
+        "-i",
+    ])
+    .arg(video_path)
+    .args([
+        "-frames:v",
+        "1",
+        "-vf",
+        &vf,
+        "-q:v",
+        "4",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "pipe:1",
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd.spawn().ok()?;
+    let stdout = child.stdout.take()?;
+
+    // Drain stdout on a short-lived thread so pipe buffers never deadlock.
+    let reader_handle = std::thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        let mut limited = stdout.take(16 * 1024 * 1024);
+        let _ = limited.read_to_end(&mut buf);
+        buf
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let exited_ok = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+
+    let jpeg = reader_handle.join().ok()?;
+    if exited_ok && jpeg.len() >= 128 && is_jpeg_magic(&jpeg) {
+        Some(jpeg)
+    } else {
+        None
+    }
 }
 
 fn read_up_to<R: Read>(reader: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {

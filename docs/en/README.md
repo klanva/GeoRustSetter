@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-0EA5E9?style=flat-square" alt="Version 0.1.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.2.0-0EA5E9?style=flat-square" alt="Version 0.2.0"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981?style=flat-square" alt="MIT"></a>
   <a href="https://github.com/klanva/GeoRustSetter/releases/latest"><img src="https://img.shields.io/badge/Windows-x64-0369A1?style=flat-square" alt="Windows x64"></a>
   <a href="BENCHMARKS.md"><img src="https://img.shields.io/badge/ExifTool%2013.72%20Validate-0%20%2F%200%20%2F%200-10B981?style=flat-square" alt="ExifTool Validate 0/0/0"></a>
@@ -33,11 +33,12 @@
 ## Features
 
 * **Pure native Rust desktop app:** instant startup and low memory footprint, with zero WebView2, browser engine, or background Perl processes. Drop any photo folder straight onto the `.exe` to open it.
-* **Classic GeoSetter map clarity:** displays all geotagged shots simultaneously by default (plus one-click clustering for 50,000+ archives), 4 zero-API-key basemaps (*Satellite*, *OSM*, *Dark OSM*, *Topo*), bi-directional hover highlight, and a live camera FOV azimuth cone.
+* **Interactive map with offline Russian labels:** displays all geotagged shots simultaneously (plus one-click clustering for 50,000+ archives), zero-API-key basemaps (*OSM*, *Topo*, *Satellite*, and clean **`Clean RU`**), toggleable offline **`RU` Cyrillic label overlay**, bi-directional hover highlight, and live camera FOV azimuth cone.
+* **Built for large shoots & flexible workspaces:** 2-phase progressive streaming for 2,000+ file folders (cards in `< 50 ms`, background EXIF & viewport-prioritized thumbnails), 3 workspace presets (**Grid + Map**, **Studio**, **Map + Filmstrip**), 3rd inspector **Preview** tab with zoom/pan, stationary-mouse 12-field EXIF hover card, and accurate natural sorting (`IMG_2` before `IMG_10`, `Е`/`Ё`, empty values last).
 * **Fast geotagging ergonomics:** drag photos from the grid onto the map, click-to-tag, one-click clipboard Smart Paste (decimal, DMS, Google Maps / OpenStreetMap URLs), saved SQLite Favorites for 1-click batch tagging, and full arrow-key keyboard navigation.
-* **Lossless multi-format writing:** JPEG, PNG, MP4/MOV, and 10 RAW formats (`DNG`, `CR2`, `CR3`, `NEF`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `TIFF`). Image and video payloads remain 100% byte-identical; camera `MakerNotes`, Lightroom `crs:*` edits, and GeoSetter `ForeignKeys` are preserved intact.
-* **Tracks & offline geocoding:** synchronize with `GPX`, `KML`, `KMZ`, `FIT`, and `NMEA` tracks (50,000+ points, camera clock offset, heading derivation), resolve city/state/country offline across 70,308 cities (`< 1 µs/photo`), and look up local SRTM3 `.hgt` elevations.
-* **Full EXIF / IPTC / XMP inspector & safety:** highlighted GPS and unsaved fields, one-click Clear GPS or Privacy Scrub All Location, Keep File Date (`preserve_mtime`), atomic writes without `_original` clutter, persistent Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), built-in `RU / EN` switch, and WCAG AA `Darkroom`, `Daylight`, `OLED`, and custom JSON themes.
+* **Lossless multi-format writing & full timestamp preservation:** JPEG, PNG, MP4/MOV, and 10 RAW formats (`DNG`, `CR2`, `CR3`, `NEF`, `ARW`, `RAF`, `ORF`, `RW2`, `PEF`, `TIFF`). Image and video payloads stay byte-identical; `MakerNotes`, Lightroom `crs:*` edits, `ForeignKeys`, and **both Windows timestamps** (`CreationTime` + `LastWriteTime`) are preserved intact. Handles `mdat size32==0` and `mdir` MP4s with automatic `ExifTool` fallback for fragmented clips.
+* **Tracks, offline geocoding & 1-click tools:** sync with `GPX`, `KML`, `KMZ`, `FIT`, and `NMEA` tracks (50,000+ points, clock offset, heading derivation), offline 70,308-city geocoder with **36,484 Russian names**, local SRTM3 `.hgt` elevations, and non-blocking **no-admin 1-click `ExifTool` / `FFmpeg` setup** (enabling real video frame thumbnails).
+* **True portable mode, cache control & diagnostics:** auto-detected `portable.flag` (zero writes to `%APPDATA%` / `%LOCALAPPDATA%`), private memory-only mode, 1-click Clear Cache preserving Favorites, rotating `logs/georustsetter.log`, calm per-file Error Report dialog, persistent `Ctrl+Z` / `Ctrl+Y` Undo/Redo, Settings (`Ctrl+,`), `RU / EN` toggle, and WCAG AA `Darkroom`, `Daylight`, `OLED` (native dark Windows 11 titlebar), and JSON themes.
 
 ## Benchmarks
 
@@ -77,11 +78,11 @@ Based on an audit of 29 sites and 93 photographer threads ([docs/competitive-aud
 
 Download from **[GitHub Releases](https://github.com/klanva/GeoRustSetter/releases/latest)** (with `SHA256SUMS.txt`):
 
-* **`GeoRustSetter_0.1.0_x64-setup.exe`** — Windows installer with RU/EN wizard, Start Menu shortcut, CLI, and offline GeoNames database.
-* **`GeoRustSetter-0.1.0-windows-x64-portable.zip`** — Portable desktop archive, zero install required.
-* **`georustsetter-cli-0.1.0-windows-x64.exe`** — Standalone CLI and benchmark runner.
+* **`GeoRustSetter_0.2.0_x64-setup.exe`** — Windows installer with RU/EN wizard, Start Menu shortcut, CLI, and Russian offline GeoNames database.
+* **`GeoRustSetter-0.2.0-windows-x64-portable.zip`** — Portable desktop archive, zero install (`portable.flag` + local `data\`).
+* **`georustsetter-cli-0.2.0-windows-x64.exe`** — Standalone CLI and benchmark runner.
 
-*(ExifTool is not required — it is only optional if you switch RAW writing from `.xmp` sidecars to direct embedded RAW rewrites.)*
+*(Optional `ExifTool` and `FFmpeg` can be installed in 1 click from the startup banner without admin rights. Neither is required for JPEG, PNG, or RAW `.xmp` sidecar workflows.)*
 
 ### CLI Examples
 

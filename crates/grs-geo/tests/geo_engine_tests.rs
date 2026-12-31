@@ -767,6 +767,8 @@ fn sample_photos() -> Vec<PhotoRecord> {
             file_name: "IMG_0001.JPG".to_string(),
             file_size: 8_400_000,
             mtime_ns: 1_750_000_000_000_000_000,
+            ctime_ns: None,
+            metadata_loaded: true,
             format: PhotoFormat::Jpeg,
             has_sidecar_xmp: false,
             sidecar_path: None,
@@ -805,6 +807,8 @@ fn sample_photos() -> Vec<PhotoRecord> {
             file_name: "DSC_0002.ARW".to_string(),
             file_size: 42_000_000,
             mtime_ns: 1_750_000_100_000_000_000,
+            ctime_ns: None,
+            metadata_loaded: true,
             format: PhotoFormat::Arw,
             has_sidecar_xmp: true,
             sidecar_path: Some(PathBuf::from(r"C:\Photos\Sydney\DSC_0002.xmp")),
@@ -837,6 +841,8 @@ fn sample_photos() -> Vec<PhotoRecord> {
             file_name: "Untagged.JPG".to_string(),
             file_size: 2_000_000,
             mtime_ns: 1_750_000_200_000_000_000,
+            ctime_ns: None,
+            metadata_loaded: true,
             format: PhotoFormat::Jpeg,
             has_sidecar_xmp: false,
             sidecar_path: None,
@@ -1060,4 +1066,143 @@ fn test_antimeridian_cluster_centroid_circular_mean() {
         c.lon
     );
     assert_eq!(c.member_ids.len(), 4);
+}
+
+#[test]
+fn test_russian_geocoding_sharm_and_major_cities() {
+    let geo_dir = workspace_geonames_dir();
+    assert!(
+        geo_dir.join("geonames_ru.tsv").is_file(),
+        "expected geonames_ru.tsv at {}",
+        geo_dir.display()
+    );
+
+    let g = OfflineGeocoder::from_geonames_dir(&geo_dir).expect("load GeoNames with ru");
+
+    let sharm = g.reverse_geocode(27.9158, 34.3299).expect("Sharm el-Sheikh");
+    assert_eq!(sharm.geoname_id, 349340);
+    assert_eq!(sharm.country_code, "EG");
+    assert_eq!(sharm.localized_name(GeoLang::Ru), "Шарм-эль-Шейх");
+    assert_eq!(sharm.localized_country(GeoLang::Ru), "Египет");
+    let sharm_admin_ru = sharm
+        .localized_admin1(GeoLang::Ru)
+        .expect("Sharm admin1 ru");
+    assert!(
+        sharm_admin_ru.contains("Синай"),
+        "expected Sinai in Russian admin1, got {sharm_admin_ru}"
+    );
+    let loc_ru = sharm.to_location_info_for_lang(GeoLang::Ru);
+    assert_eq!(loc_ru.city.as_deref(), Some("Шарм-эль-Шейх"));
+    assert_eq!(loc_ru.country.as_deref(), Some("Египет"));
+    assert_eq!(loc_ru.country_code.as_deref(), Some("EG"));
+    let loc_en = sharm.to_location_info_for_lang(GeoLang::En);
+    assert_eq!(loc_en.city.as_deref(), Some("Sharm el-Sheikh"));
+    assert_eq!(loc_en.country.as_deref(), Some("Egypt"));
+
+    for (lat, lon, expected_ru, expected_country_ru, cc) in [
+        (55.7522, 37.6156, "Москва", "Россия", "RU"),
+        (59.9386, 30.3141, "Санкт-Петербург", "Россия", "RU"),
+        (51.5085, -0.1257, "Лондон", "Великобритания", "GB"),
+        (29.55805, 34.94821, "Эйлат", "Израиль", "IL"),
+    ] {
+        let p = g.reverse_geocode(lat, lon).expect(expected_ru);
+        assert_eq!(p.country_code, cc);
+        assert_eq!(
+            p.localized_name(GeoLang::Ru),
+            expected_ru,
+            "mismatch for {expected_ru}: got {:?}",
+            p.name_ru
+        );
+        assert_eq!(
+            p.localized_country(GeoLang::Ru),
+            expected_country_ru,
+            "country mismatch for {expected_ru}: got {:?}",
+            p.country_name_ru
+        );
+    }
+}
+
+#[test]
+fn test_places_in_bbox_sinai_and_antimeridian() {
+    let geo_dir = workspace_geonames_dir();
+    let g = OfflineGeocoder::from_geonames_dir(&geo_dir).expect("load GeoNames with ru");
+
+    let start = Instant::now();
+    let sinai = g.places_in_bbox(27.0, 29.8, 33.0, 35.5, 5_000, 32);
+    let elapsed_us = start.elapsed().as_secs_f64() * 1_000_000.0;
+    assert!(!sinai.is_empty());
+    assert!(
+        sinai
+            .iter()
+            .any(|p| p.geoname_id == 349340 && p.localized_name(GeoLang::Ru) == "Шарм-эль-Шейх"),
+        "expected Sharm El Sheikh in Sinai bbox, got {:?}",
+        sinai
+            .iter()
+            .map(|p| (p.geoname_id, p.localized_name(GeoLang::Ru)))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        sinai.windows(2).all(|w| w[0].population >= w[1].population),
+        "places_in_bbox must be sorted by population DESC"
+    );
+    assert_eq!(g.places_in_bbox(27.0, 29.8, 33.0, 35.5, 5_000, 2).len(), 2);
+    assert!(g.places_in_bbox(27.0, 29.8, 33.0, 35.5, 50_000_000, 10).is_empty());
+    eprintln!("[bench] places_in_bbox Sinai ({} hits): {:.1} us", sinai.len(), elapsed_us);
+
+    // Antimeridian wrap bbox spanning Pacific (170°E .. -150°W)
+    let pacific = g.places_in_bbox(-45.0, 25.0, 170.0, -150.0, 100_000, 20);
+    assert!(!pacific.is_empty());
+    assert!(pacific.iter().all(|p| p.lon >= 170.0 || p.lon <= -150.0));
+}
+
+#[test]
+fn test_grsgeo03_cache_roundtrip_and_ru_parity() {
+    let geo_dir = workspace_geonames_dir();
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let cache_path = tmp.path().join("ru_test.grsgeo");
+
+    let built = OfflineGeocoder::from_geonames_dir(&geo_dir).expect("from_geonames_dir");
+    built.save_cache(&cache_path).expect("save GRSGEO03");
+
+    let raw = fs::read(&cache_path).expect("read cache bytes");
+    assert_eq!(&raw[..8], b"GRSGEO03", "expected GRSGEO03 magic header");
+
+    let loaded = OfflineGeocoder::load_cache(&cache_path).expect("load GRSGEO03");
+    assert_eq!(loaded.len(), built.len());
+
+    let a = built.reverse_geocode(27.9158, 34.3299).unwrap();
+    let b = loaded.reverse_geocode(27.9158, 34.3299).unwrap();
+    assert_eq!(a.geoname_id, b.geoname_id);
+    assert_eq!(a.name_ru, b.name_ru);
+    assert_eq!(a.admin1_name_ru, b.admin1_name_ru);
+    assert_eq!(a.country_name_ru, b.country_name_ru);
+
+    let box_a: Vec<u32> = built
+        .places_in_bbox(27.0, 29.8, 33.0, 35.5, 5_000, 16)
+        .into_iter()
+        .map(|p| p.geoname_id)
+        .collect();
+    let box_b: Vec<u32> = loaded
+        .places_in_bbox(27.0, 29.8, 33.0, 35.5, 5_000, 16)
+        .into_iter()
+        .map(|p| p.geoname_id)
+        .collect();
+    assert_eq!(box_a, box_b);
+}
+
+#[test]
+fn test_builtin_fallback_russian_and_sharm() {
+    let fallback = OfflineGeocoder::builtin_fallback();
+    let sharm = fallback.reverse_geocode(27.9158, 34.3299).expect("Sharm");
+    assert_eq!(sharm.geoname_id, 349340);
+    assert_eq!(sharm.localized_name(GeoLang::Ru), "Шарм-эль-Шейх");
+    assert_eq!(sharm.localized_country(GeoLang::Ru), "Египет");
+    assert_eq!(sharm.localized_admin1(GeoLang::Ru), Some("Южный Синай"));
+
+    let moscow = fallback.reverse_geocode(55.7522, 37.6156).expect("Moscow");
+    assert_eq!(moscow.localized_name(GeoLang::Ru), "Москва");
+    assert_eq!(moscow.localized_country(GeoLang::Ru), "Россия");
+
+    let sinai = fallback.places_in_bbox(27.0, 29.0, 33.5, 35.0, 10_000, 10);
+    assert!(sinai.iter().any(|p| p.geoname_id == 349340));
 }

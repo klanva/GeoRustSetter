@@ -12,6 +12,10 @@ pub use cache::{
 pub use decode::{apply_orientation_rgb8, decode_resize_orient_encode_jpeg, fit_dimensions};
 pub use error::{Result, ThumbError};
 pub use extract::{
-    is_valid_passthrough_jpeg, parse_jpeg_dimensions, ExtractedImage, ExtractionStage,
+    extract_image_source_with_ffmpeg, is_valid_passthrough_jpeg, parse_jpeg_dimensions,
+    ExtractedImage, ExtractionStage,
 };
-pub use pipeline::{generate_uncached, ThumbEngine, ThumbOrigin, ThumbStats, ThumbVariant};
+pub use pipeline::{
+    generate_uncached, generate_uncached_with_ffmpeg, ThumbEngine, ThumbOrigin, ThumbStats,
+    ThumbVariant,
+};

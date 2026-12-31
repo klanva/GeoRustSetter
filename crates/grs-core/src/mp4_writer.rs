@@ -1,10 +1,10 @@
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use std::time::SystemTime;
 
 use crate::error::{GrsError, GrsResult};
 use crate::model::{GeoPoint, MetadataPatch, WritePolicy};
+use crate::timestamps::{retry_on_sharing_violation, FileTimestamps};
 use crate::xmp::{self, validate_patch_coords, XmpData};
 
 /// Adobe XMP ISO BMFF top-level `uuid` box signature (`BE7ACFCB-97A9-42E8-9C71-999491E3AFAC`).
@@ -41,17 +41,21 @@ struct TopBox {
     offset: u64,
     size: u64,
     header_len: u64,
+    size_is_zero: bool,
     uuid: Option<[u8; 16]>,
 }
 
 /// Scan ONLY top-level MP4/MOV boxes (skipping `mdat` via `Seek` so gigabyte videos open in <1ms).
-fn scan_top_boxes(file: &mut File, file_len: u64) -> GrsResult<Vec<TopBox>> {
+/// Also returns the byte offset where trailing zero-padding begins (if any) so appends never land
+/// after a `0x00000000` sentinel.
+fn scan_top_boxes_with_pad(file: &mut File, file_len: u64) -> GrsResult<(Vec<TopBox>, Option<u64>)> {
     file.seek(SeekFrom::Start(0)).map_err(|source| GrsError::Io {
         path: "<mp4>".into(),
         source,
     })?;
     let mut boxes = Vec::with_capacity(16);
     let mut pos = 0u64;
+    let mut trailing_zero_start: Option<u64> = None;
 
     while pos + 8 <= file_len {
         file.seek(SeekFrom::Start(pos))
@@ -66,7 +70,7 @@ fn scan_top_boxes(file: &mut File, file_len: u64) -> GrsResult<Vec<TopBox>> {
         let size32 = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as u64;
         let fourcc = [hdr[4], hdr[5], hdr[6], hdr[7]];
 
-        let (size, header_len) = if size32 == 1 {
+        let (size, header_len, size_is_zero) = if size32 == 1 {
             if pos + 16 > file_len {
                 break;
             }
@@ -74,16 +78,23 @@ fn scan_top_boxes(file: &mut File, file_len: u64) -> GrsResult<Vec<TopBox>> {
             if file.read_exact(&mut ext).is_err() {
                 break;
             }
-            (u64::from_be_bytes(ext), 16u64)
+            (u64::from_be_bytes(ext), 16u64, false)
         } else if size32 == 0 {
-            (file_len - pos, 8u64)
+            if fourcc == [0, 0, 0, 0] {
+                // Verify the remaining tail is purely zero bytes before treating it as padding.
+                if is_all_zero_tail(file, pos, file_len) {
+                    trailing_zero_start = Some(pos);
+                }
+                break;
+            }
+            (file_len - pos, 8u64, true)
         } else if size32 < 8 {
             break;
         } else {
-            (size32, 8u64)
+            (size32, 8u64, false)
         };
 
-        if pos.saturating_add(size) > file_len {
+        if size < header_len || pos.saturating_add(size) > file_len {
             break;
         }
 
@@ -103,12 +114,42 @@ fn scan_top_boxes(file: &mut File, file_len: u64) -> GrsResult<Vec<TopBox>> {
             offset: pos,
             size,
             header_len,
+            size_is_zero,
             uuid,
         });
         pos += size;
     }
 
-    Ok(boxes)
+    Ok((boxes, trailing_zero_start))
+}
+
+fn scan_top_boxes(file: &mut File, file_len: u64) -> GrsResult<Vec<TopBox>> {
+    Ok(scan_top_boxes_with_pad(file, file_len)?.0)
+}
+
+fn is_all_zero_tail(file: &mut File, start: u64, file_len: u64) -> bool {
+    let rem = file_len.saturating_sub(start);
+    if rem == 0 || rem > 16 * 1024 * 1024 {
+        return false;
+    }
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 4096];
+    let mut left = rem;
+    while left > 0 {
+        let to_read = (left as usize).min(buf.len());
+        match file.read_exact(&mut buf[..to_read]) {
+            Ok(()) => {
+                if buf[..to_read].iter().any(|&b| b != 0) {
+                    return false;
+                }
+                left -= to_read as u64;
+            }
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 /// Fast seek-only reader for MP4/MOV GPS (`©xyz` + QuickTime `com.apple.quicktime.location.ISO6709`),
@@ -145,8 +186,8 @@ pub fn read_mp4_metadata(path: &Path) -> GrsResult<Mp4Metadata> {
             }
         } else if &b.fourcc == b"moov" {
             let payload_len = b.size.saturating_sub(b.header_len);
-            // Cap moov read to 32 MB safety bound
-            if payload_len > 0 && payload_len <= 32 * 1024 * 1024 {
+            // Cap moov read to 128 MB safety bound
+            if payload_len > 0 && payload_len <= 128 * 1024 * 1024 {
                 file.seek(SeekFrom::Start(b.offset + b.header_len)).ok();
                 let mut moov = vec![0u8; payload_len as usize];
                 if file.read_exact(&mut moov).is_ok() {
@@ -465,13 +506,47 @@ pub fn write_mp4_metadata(
         source,
     })?;
     let file_len = orig_meta.len();
-    let orig_mtime: Option<SystemTime> = orig_meta.modified().ok();
+    let orig_timestamps = FileTimestamps::from_metadata(&orig_meta);
 
     let mut file = File::open(path).map_err(|source| GrsError::Io {
         path: path.display().to_string(),
         source,
     })?;
-    let boxes = scan_top_boxes(&mut file, file_len)?;
+    let (boxes, trailing_zero_start) = scan_top_boxes_with_pad(&mut file, file_len)?;
+
+    // Detect fragmented MP4 (`moof` / `mfra`) -> route cleanly to ExifTool fallback!
+    if boxes.iter().any(|b| &b.fourcc == b"moof" || &b.fourcc == b"mfra") {
+        return Err(GrsError::MalformedMetadata {
+            path: path.display().to_string(),
+            reason: "Fragmented MP4 (moof/mfra) requires ExifTool fallback".into(),
+        });
+    }
+
+    // Detect `ftyp` major brand (`qt  ` vs ISO `isom`/`mp41`/`mp42`/etc.)
+    let is_quicktime_brand = boxes
+        .iter()
+        .find(|b| &b.fourcc == b"ftyp")
+        .and_then(|fb| {
+            let mut brand = [0u8; 4];
+            file.seek(SeekFrom::Start(fb.offset + fb.header_len)).ok()?;
+            file.read_exact(&mut brand).ok()?;
+            Some(&brand == b"qt  ")
+        })
+        .unwrap_or(false);
+
+    // Check any EOF-extending `mdat` (`size32 == 0`): if > u32::MAX, delegate to ExifTool.
+    let eof_mdat_to_patch: Option<TopBox> = boxes
+        .iter()
+        .find(|b| &b.fourcc == b"mdat" && b.size_is_zero)
+        .cloned();
+    if let Some(ref mdat) = eof_mdat_to_patch {
+        if mdat.size > u32::MAX as u64 {
+            return Err(GrsError::MalformedMetadata {
+                path: path.display().to_string(),
+                reason: "size32 == 0 mdat exceeds 4 GB limit; requires ExifTool fallback".into(),
+            });
+        }
+    }
 
     let moov_box = boxes
         .iter()
@@ -494,6 +569,22 @@ pub fn write_mp4_metadata(
             path: path.display().to_string(),
             source,
         })?;
+
+    // Check for fragmented `mvex` or compressed `cmov` inside `moov`
+    for (fcc, _) in iter_child_boxes(&moov_payload) {
+        if &fcc == b"mvex" {
+            return Err(GrsError::MalformedMetadata {
+                path: path.display().to_string(),
+                reason: "Fragmented MP4 (moov/mvex) requires ExifTool fallback".into(),
+            });
+        }
+        if &fcc == b"cmov" {
+            return Err(GrsError::MalformedMetadata {
+                path: path.display().to_string(),
+                reason: "Compressed moov (cmov) requires ExifTool fallback".into(),
+            });
+        }
+    }
 
     // Extract current metadata from moov + existing top-level XMP uuid box
     let mut current_mp4 = Mp4Metadata::default();
@@ -537,8 +628,9 @@ pub fn write_mp4_metadata(
     let new_geo = xmp_data.to_geo_point();
     let new_iso6709 = new_geo.as_ref().map(format_iso6709_gps);
 
-    // Rebuild moov payload with updated `udta/©xyz` + `meta` (`com.apple.quicktime.location.ISO6709`)
-    let updated_moov_payload = rebuild_moov_with_gps(&moov_payload, new_iso6709.as_deref());
+    // Rebuild moov payload preserving `mdir` metadata and matching QuickTime/ISO `meta` box layout
+    let updated_moov_payload =
+        rebuild_moov_with_gps(&moov_payload, new_iso6709.as_deref(), is_quicktime_brand);
     let new_moov_box = make_box(b"moov", &updated_moov_payload);
 
     // Build top-level Adobe XMP uuid box
@@ -558,16 +650,21 @@ pub fn write_mp4_metadata(
                 path: bak_path.display().to_string(),
                 source,
             })?;
+            let _ = orig_timestamps.apply_to_path(
+                bak_path,
+                policy.preserve_ctime,
+                policy.preserve_mtime,
+            );
         }
     }
 
     // Zero-copy mdat mutation:
-    // 1. Determine trailing removable tail (any trailing `moov`, `uuid(XMP)`, `free` boxes at EOF
-    //    can be truncated away so repeated saves NEVER grow the file!).
-    // 2. Any earlier `moov` or `uuid(XMP)` before `mdat` gets its 4-byte FourCC flipped to `free`
-    //    in place (0 bytes shifted -> ALL `stco`/`co64` offsets into `mdat` stay 100% valid!).
-    // 3. Write `[new_moov_box][new_xmp_box]` at the truncated tail!
-    let mut truncate_to = file_len;
+    // 1. Trim trailing all-zero padding (if any), then trim any trailing replaceable tail
+    //    (`moov`, `uuid(XMP)`, `free`) so repeated saves NEVER grow the file!
+    // 2. Patch `size32 == 0` `mdat` header to its exact size so appending `new_moov` cannot be swallowed.
+    // 3. Write `[new_moov_box][new_xmp_box]` and `sync_data()` FIRST (crash-safe ordering!).
+    // 4. Only after `new_moov` is durably on disk, flip any pre-mdat old `moov`/`uuid(XMP)` to `free`.
+    let mut truncate_to = trailing_zero_start.unwrap_or(file_len);
     for b in boxes.iter().rev() {
         let is_replaceable = &b.fourcc == b"moov"
             || &b.fourcc == b"free"
@@ -579,16 +676,88 @@ pub fn write_mp4_metadata(
         }
     }
 
-    let mut rw = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
+    let mut rw = retry_on_sharing_violation(|| OpenOptions::new().read(true).write(true).open(path))
         .map_err(|source| GrsError::Io {
             path: path.display().to_string(),
             source,
         })?;
 
-    // Neutralize any pre-mdat `moov` or XMP `uuid` boxes by converting their 4-byte type to `free`
+    // Snapshot any existing trailing tail (`truncate_to..file_len`) up to 64 MiB so a disk-full
+    // or write error while overwriting a trailing `moov` can roll back cleanly without data loss.
+    let old_tail_len = file_len.saturating_sub(truncate_to);
+    let old_tail_backup: Option<Vec<u8>> = if old_tail_len > 0 && old_tail_len <= 64 * 1024 * 1024 {
+        let mut buf = vec![0u8; old_tail_len as usize];
+        if rw.seek(SeekFrom::Start(truncate_to)).is_ok() && rw.read_exact(&mut buf).is_ok() {
+            Some(buf)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    // If an `mdat` had size32 == 0 (extending to EOF), materialize its exact u32 size before appending!
+    let mut patched_mdat_offset: Option<u64> = None;
+    if let Some(mdat) = eof_mdat_to_patch {
+        let exact_size = if mdat.offset + mdat.size > truncate_to {
+            truncate_to.saturating_sub(mdat.offset)
+        } else {
+            mdat.size
+        };
+        if exact_size > u32::MAX as u64 {
+            return Err(GrsError::MalformedMetadata {
+                path: path.display().to_string(),
+                reason: "size32 == 0 mdat exceeds 4 GB limit; requires ExifTool fallback".into(),
+            });
+        }
+        rw.seek(SeekFrom::Start(mdat.offset))
+            .map_err(|source| GrsError::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+        rw.write_all(&(exact_size as u32).to_be_bytes())
+            .map_err(|source| GrsError::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+        patched_mdat_offset = Some(mdat.offset);
+    }
+
+    // Write fresh moov + XMP uuid box at `truncate_to` BEFORE shrinking the file (avoiding
+    // premature truncation of an existing trailing `moov`). On failure, roll back `old_tail_backup`.
+    let new_end = truncate_to + (new_moov_box.len() + new_xmp_box.len()) as u64;
+    let write_res: std::io::Result<()> = (|| {
+        rw.seek(SeekFrom::Start(truncate_to))?;
+        rw.write_all(&new_moov_box)?;
+        rw.write_all(&new_xmp_box)?;
+        rw.flush()?;
+        let _ = rw.sync_data();
+        if new_end < file_len {
+            rw.set_len(new_end)?;
+            let _ = rw.sync_data();
+        }
+        Ok(())
+    })();
+    if let Err(source) = write_res {
+        if let Some(orig_tail) = old_tail_backup {
+            let _ = rw.seek(SeekFrom::Start(truncate_to));
+            let _ = rw.write_all(&orig_tail);
+            let _ = rw.set_len(file_len);
+        }
+        if let Some(mdat_off) = patched_mdat_offset {
+            let _ = rw.seek(SeekFrom::Start(mdat_off));
+            let _ = rw.write_all(&0u32.to_be_bytes());
+        }
+        let _ = rw.flush();
+        let _ = rw.sync_data();
+        return Err(GrsError::Io {
+            path: path.display().to_string(),
+            source,
+        });
+    }
+
+    // Crash-safe step: only neutralize pre-mdat old `moov` / XMP `uuid` boxes AFTER new_moov is synced!
+    let mut neutralized_any = false;
     for b in &boxes {
         if b.offset >= truncate_to {
             continue;
@@ -603,37 +772,17 @@ pub fn write_mp4_metadata(
                 path: path.display().to_string(),
                 source,
             })?;
+            neutralized_any = true;
         }
     }
-
-    // Truncate stale trailing metadata tail and append fresh moov + XMP uuid box
-    rw.set_len(truncate_to).map_err(|source| GrsError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    rw.seek(SeekFrom::Start(truncate_to))
-        .map_err(|source| GrsError::Io {
+    if neutralized_any {
+        rw.flush().map_err(|source| GrsError::Io {
             path: path.display().to_string(),
             source,
         })?;
-    rw.write_all(&new_moov_box).map_err(|source| GrsError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    rw.write_all(&new_xmp_box).map_err(|source| GrsError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    rw.flush().map_err(|source| GrsError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-
-    if policy.preserve_mtime {
-        if let Some(mt) = orig_mtime {
-            let _ = rw.set_modified(mt);
-        }
     }
+
+    let _ = orig_timestamps.apply_to_file(&rw, policy.preserve_ctime, policy.preserve_mtime);
 
     Ok(Mp4WriteResult {
         bytes_written: (new_moov_box.len() + new_xmp_box.len()) as u64,
@@ -642,15 +791,28 @@ pub fn write_mp4_metadata(
 }
 
 fn make_box(fourcc: &[u8; 4], payload: &[u8]) -> Vec<u8> {
-    let total = (8 + payload.len()) as u32;
-    let mut out = Vec::with_capacity(8 + payload.len());
-    out.extend_from_slice(&total.to_be_bytes());
-    out.extend_from_slice(fourcc);
-    out.extend_from_slice(payload);
-    out
+    let total64 = 8u64 + payload.len() as u64;
+    if total64 > u32::MAX as u64 {
+        let mut out = Vec::with_capacity(16 + payload.len());
+        out.extend_from_slice(&1u32.to_be_bytes());
+        out.extend_from_slice(fourcc);
+        out.extend_from_slice(&(16u64 + payload.len() as u64).to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    } else {
+        let mut out = Vec::with_capacity(total64 as usize);
+        out.extend_from_slice(&(total64 as u32).to_be_bytes());
+        out.extend_from_slice(fourcc);
+        out.extend_from_slice(payload);
+        out
+    }
 }
 
-fn rebuild_moov_with_gps(moov_payload: &[u8], iso6709: Option<&str>) -> Vec<u8> {
+fn rebuild_moov_with_gps(
+    moov_payload: &[u8],
+    iso6709: Option<&str>,
+    is_quicktime_brand: bool,
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(moov_payload.len() + 256);
     let mut existing_udta: Option<&[u8]> = None;
     let mut existing_meta: Option<&[u8]> = None;
@@ -686,22 +848,31 @@ fn rebuild_moov_with_gps(moov_payload: &[u8], iso6709: Option<&str>) -> Vec<u8> 
         out.extend_from_slice(&make_box(b"udta", &udta_children));
     }
 
-    // 2. Rebuild QuickTime `moov/meta` (`hdlr` + `keys` + `ilst`) with `com.apple.quicktime.location.ISO6709`
-    if let Some(meta_box) = rebuild_qt_meta_box(existing_meta, iso6709) {
+    // 2. Rebuild QuickTime `moov/meta` (`hdlr` + `keys` + `ilst`) with `com.apple.quicktime.location.ISO6709`,
+    //    preserving existing `mdir` (iTunes/FFmpeg/Android) `moov/meta` verbatim instead of wiping it!
+    if let Some(meta_box) = rebuild_qt_meta_box(existing_meta, iso6709, is_quicktime_brand) {
         out.extend_from_slice(&meta_box);
     }
 
     out
 }
 
-fn rebuild_qt_meta_box(existing_meta: Option<&[u8]>, iso6709: Option<&str>) -> Option<Vec<u8>> {
-    // Collect existing (key_name, raw_data_payload) pairs so Apple Make/Model/CreationDate survive!
+fn rebuild_qt_meta_box(
+    existing_meta: Option<&[u8]>,
+    iso6709: Option<&str>,
+    is_quicktime_brand: bool,
+) -> Option<Vec<u8>> {
+    // Detect whether original `moov/meta` used ISO FullBox 4-byte version/flags header.
+    let mut orig_is_fullbox = false;
+    let mut orig_is_mdir = false;
+
     let mut pairs: Vec<(String, Vec<u8>)> = Vec::new();
     if let Some(meta_payload) = existing_meta {
         let children_slice = if meta_payload.len() >= 12
             && meta_payload[0..4] == [0, 0, 0, 0]
             && matches!(&meta_payload[8..12], b"hdlr" | b"keys" | b"ilst")
         {
+            orig_is_fullbox = true;
             &meta_payload[4..]
         } else {
             meta_payload
@@ -710,7 +881,9 @@ fn rebuild_qt_meta_box(existing_meta: Option<&[u8]>, iso6709: Option<&str>) -> O
         let mut old_keys: Vec<String> = Vec::new();
         let mut ilst_slice: Option<&[u8]> = None;
         for (fcc, pay) in iter_child_boxes(children_slice) {
-            if &fcc == b"keys" && pay.len() >= 8 {
+            if &fcc == b"hdlr" && pay.len() >= 12 && &pay[8..12] == b"mdir" {
+                orig_is_mdir = true;
+            } else if &fcc == b"keys" && pay.len() >= 8 {
                 let count = u32::from_be_bytes([pay[4], pay[5], pay[6], pay[7]]) as usize;
                 let mut pos = 8usize;
                 for _ in 0..count.min(256) {
@@ -730,6 +903,12 @@ fn rebuild_qt_meta_box(existing_meta: Option<&[u8]>, iso6709: Option<&str>) -> O
             } else if &fcc == b"ilst" {
                 ilst_slice = Some(pay);
             }
+        }
+
+        // Preserve iTunes/FFmpeg/Android `mdir` metadata (`©nam`, `©day`, `covr`, etc.) verbatim!
+        // GPS is already written to `moov/udta/©xyz` and top-level Adobe `uuid(XMP)`.
+        if orig_is_mdir && old_keys.is_empty() {
+            return Some(make_box(b"meta", meta_payload));
         }
 
         if let Some(ilst) = ilst_slice {
@@ -786,12 +965,41 @@ fn rebuild_qt_meta_box(existing_meta: Option<&[u8]>, iso6709: Option<&str>) -> O
     }
     let ilst_box = make_box(b"ilst", &ilst_payload);
 
-    // QuickTime `mdta` `moov/meta` is a simple box (no 4-byte FullBox version/flags header),
-    // ensuring QuickTime / ExifTool `-validate` reports `0 0 0` (zero warnings).
-    let mut meta_payload = Vec::with_capacity(hdlr_box.len() + keys_box.len() + ilst_box.len());
+    // Match original FullBox convention (QuickTime `qt  ` uses a simple box; ISO MP4 FullBox only
+    // when the original container already used a 4-byte version/flags header).
+    let emit_fullbox = orig_is_fullbox && !is_quicktime_brand;
+    let extra = if emit_fullbox { 4 } else { 0 };
+    let mut meta_payload =
+        Vec::with_capacity(extra + hdlr_box.len() + keys_box.len() + ilst_box.len());
+    if emit_fullbox {
+        meta_payload.extend_from_slice(&[0, 0, 0, 0]);
+    }
     meta_payload.extend_from_slice(&hdlr_box);
     meta_payload.extend_from_slice(&keys_box);
     meta_payload.extend_from_slice(&ilst_box);
 
     Some(make_box(b"meta", &meta_payload))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_extended_size_box_terminates_cleanly() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bad_ext_size.mp4");
+
+        // Box with size32 == 1 (64-bit extended size) and invalid ext_size == 8 (< 16 header_len).
+        let mut bad = Vec::new();
+        bad.extend_from_slice(&1u32.to_be_bytes());
+        bad.extend_from_slice(b"free");
+        bad.extend_from_slice(&8u64.to_be_bytes());
+        bad.extend_from_slice(&[0u8; 32]);
+        std::fs::write(&path, &bad).unwrap();
+
+        let err = write_mp4_metadata(&path, &MetadataPatch::default(), &WritePolicy::default())
+            .unwrap_err();
+        assert!(matches!(err, GrsError::MalformedMetadata { .. }), "got {err:?}");
+    }
 }

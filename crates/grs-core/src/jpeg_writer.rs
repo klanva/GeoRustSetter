@@ -10,6 +10,7 @@ use crate::error::{GrsError, GrsResult};
 use crate::iptc::{self, IptcData, PHOTOSHOP_APP13_PREFIX};
 use crate::model::{FieldPatch, GeoPoint, HeadingRef, JpegWriteMode, MetadataPatch, WritePolicy};
 use crate::scanner::build_record_from_jpeg_parts;
+use crate::timestamps::{retry_on_sharing_violation, FileTimestamps};
 use crate::xmp::{
     self, validate_patch_coords, XmpData, DEFAULT_EMBEDDED_XMP_PADDING, JPEG_XMP_PREFIX,
 };
@@ -89,7 +90,8 @@ pub fn write_jpeg_metadata(
         source,
     })?;
     let file_size = orig_meta.len();
-    let orig_mtime: Option<SystemTime> = orig_meta.modified().ok();
+    let orig_timestamps = FileTimestamps::from_metadata(&orig_meta);
+    let orig_mtime: Option<SystemTime> = orig_timestamps.modified;
     let mtime_ns = orig_mtime
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_nanos().min(i64::MAX as u128) as i64)
@@ -191,11 +193,11 @@ pub fn write_jpeg_metadata(
                     path: path.display().to_string(),
                     source,
                 })?;
-                if policy.preserve_mtime {
-                    if let Some(mt) = orig_mtime {
-                        let _ = file.set_modified(mt);
-                    }
-                }
+                let _ = orig_timestamps.apply_to_file(
+                    &file,
+                    policy.preserve_ctime,
+                    policy.preserve_mtime,
+                );
                 return Ok(JpegWriteResult {
                     bytes_written: exact_xmp.len() as u64,
                     used_in_place_xmp: true,
@@ -387,11 +389,11 @@ pub fn write_jpeg_metadata(
                             path: path.display().to_string(),
                             source,
                         })?;
-                        if policy.preserve_mtime {
-                            if let Some(mt) = orig_mtime {
-                                let _ = file.set_modified(mt);
-                            }
-                        }
+                        let _ = orig_timestamps.apply_to_file(
+                            &file,
+                            policy.preserve_ctime,
+                            policy.preserve_mtime,
+                        );
                         return Ok(JpegWriteResult {
                             bytes_written: header_buf.len() as u64,
                             used_in_place_xmp: true,
@@ -442,6 +444,11 @@ pub fn write_jpeg_metadata(
                 path: bak_path.display().to_string(),
                 source,
             })?;
+            let _ = orig_timestamps.apply_to_path(
+                bak_path,
+                policy.preserve_ctime,
+                policy.preserve_mtime,
+            );
         }
     }
 
@@ -501,15 +508,29 @@ pub fn write_jpeg_metadata(
     // Close source file handle BEFORE atomic replace (critical on Windows NTFS!)
     drop(src_file);
 
-    if policy.preserve_mtime {
-        if let Some(mt) = orig_mtime {
-            let _ = tmp.as_file().set_modified(mt);
-        }
-    }
+    // Apply BOTH CreationTime and LastWriteTime BEFORE MoveFileExW(REPLACE_EXISTING)
+    // so Windows NTFS preserves the original creation timestamp!
+    let _ = orig_timestamps.apply_to_file(
+        tmp.as_file(),
+        policy.preserve_ctime,
+        policy.preserve_mtime,
+    );
 
-    tmp.persist(path).map_err(|e| GrsError::Io {
+    let mut pending_tmp = Some(tmp);
+    retry_on_sharing_violation(|| {
+        let t = pending_tmp.take().expect("tmp present");
+        match t.persist(path) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                let err = e.error;
+                pending_tmp = Some(e.file);
+                Err(err)
+            }
+        }
+    })
+    .map_err(|source| GrsError::Io {
         path: path.display().to_string(),
-        source: e.error,
+        source,
     })?;
 
     Ok(JpegWriteResult {

@@ -1241,8 +1241,20 @@ pub fn read_xmp_sidecar(path: &Path) -> GrsResult<XmpData> {
     })
 }
 
-/// Atomically write a standalone `<stem>.xmp` sidecar file via temp file + rename.
+/// Atomically write a standalone `<stem>.xmp` sidecar file via temp file + rename,
+/// preserving existing `CreationTime` and `LastWriteTime` when overwriting an existing sidecar.
 pub fn write_xmp_sidecar(path: &Path, data: &XmpData) -> GrsResult<u64> {
+    write_xmp_sidecar_with_policy(path, data, true, true)
+}
+
+/// Atomically write a standalone `<stem>.xmp` sidecar file with explicit timestamp preservation flags.
+pub fn write_xmp_sidecar_with_policy(
+    path: &Path,
+    data: &XmpData,
+    preserve_ctime: bool,
+    preserve_mtime: bool,
+) -> GrsResult<u64> {
+    let orig_timestamps = crate::timestamps::FileTimestamps::from_path(path);
     let xml = serialize_xmp(data, 0)?;
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     if !parent.as_os_str().is_empty() && !parent.exists() {
@@ -1263,9 +1275,24 @@ pub fn write_xmp_sidecar(path: &Path, data: &XmpData) -> GrsResult<u64> {
         path: path.display().to_string(),
         source,
     })?;
-    tmp.persist(path).map_err(|e| GrsError::Io {
+    if let Some(ts) = orig_timestamps {
+        let _ = ts.apply_to_file(tmp.as_file(), preserve_ctime, preserve_mtime);
+    }
+    let mut pending_tmp = Some(tmp);
+    crate::timestamps::retry_on_sharing_violation(|| {
+        let t = pending_tmp.take().expect("tmp present");
+        match t.persist(path) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                let err = e.error;
+                pending_tmp = Some(e.file);
+                Err(err)
+            }
+        }
+    })
+    .map_err(|source| GrsError::Io {
         path: path.display().to_string(),
-        source: e.error,
+        source,
     })?;
     Ok(xml.len() as u64)
 }

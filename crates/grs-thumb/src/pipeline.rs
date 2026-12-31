@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bytes::Bytes;
-use parking_lot::{Condvar, Mutex};
+use parking_lot::{Condvar, Mutex, RwLock};
 use rayon::prelude::*;
 use redb::Durability;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use crate::decode::{
 };
 use crate::error::{Result, ThumbError};
 use crate::extract::{
-    extract_image_source, extract_via_rawler, is_valid_passthrough_jpeg,
+    extract_image_source_with_ffmpeg, extract_via_rawler, is_valid_passthrough_jpeg,
     read_full_jpeg_source, ExtractedImage, ExtractionStage,
 };
 
@@ -197,6 +197,7 @@ impl SingleFlight {
 pub struct ThumbEngine {
     cache: Arc<ThumbCache>,
     flights: Arc<SingleFlight>,
+    ffmpeg_path: Arc<RwLock<Option<PathBuf>>>,
 }
 
 impl ThumbEngine {
@@ -212,6 +213,7 @@ impl ThumbEngine {
         Ok(Self {
             cache: Arc::new(cache),
             flights: Arc::new(SingleFlight::default()),
+            ffmpeg_path: Arc::new(RwLock::new(None)),
         })
     }
 
@@ -226,7 +228,18 @@ impl ThumbEngine {
         Ok(Self {
             cache: Arc::new(cache),
             flights: Arc::new(SingleFlight::default()),
+            ffmpeg_path: Arc::new(RwLock::new(None)),
         })
+    }
+
+    /// Configure (or clear) the `ffmpeg` executable used for MP4/MOV video frame extraction.
+    pub fn set_ffmpeg_path(&self, path: Option<PathBuf>) {
+        *self.ffmpeg_path.write() = path;
+    }
+
+    /// Return the currently configured `ffmpeg` executable, if any.
+    pub fn ffmpeg_path(&self) -> Option<PathBuf> {
+        self.ffmpeg_path.read().clone()
     }
 
     /// Fetch a cached JPEG thumbnail or generate, cache, and return it on demand.
@@ -274,7 +287,8 @@ impl ThumbEngine {
                     return Ok((bytes, ThumbOrigin::CacheRam));
                 }
 
-                match generate_uncached(path, variant) {
+                let ff = self.ffmpeg_path();
+                match generate_uncached_with_ffmpeg(path, variant, ff.as_deref()) {
                     Ok((jpeg_bytes, stage)) => {
                         // Immediate RAM insert + non-blocking coalesced background redb persistence!
                         self.cache.enqueue_put(key, jpeg_bytes.clone());
@@ -378,7 +392,8 @@ impl ThumbEngine {
                         return None;
                     }
 
-                    match generate_uncached(path, variant) {
+                    let ff = self.ffmpeg_path();
+                    match generate_uncached_with_ffmpeg(path, variant, ff.as_deref()) {
                         Ok((bytes, stage)) => {
                             self.cache.put_ram_only(key, bytes.clone());
                             match stage {
@@ -467,7 +482,16 @@ impl ThumbEngine {
 
 /// Execute the full multi-stage extract -> SIMD decode -> AVX2 resize -> orient -> encode pipeline.
 pub fn generate_uncached(path: &Path, variant: ThumbVariant) -> Result<(Bytes, ExtractionStage)> {
-    let extracted = extract_image_source(path, variant)?;
+    generate_uncached_with_ffmpeg(path, variant, None)
+}
+
+/// Same as [`generate_uncached`], with an optional `ffmpeg` executable for video frame extraction.
+pub fn generate_uncached_with_ffmpeg(
+    path: &Path,
+    variant: ThumbVariant,
+    ffmpeg_path: Option<&Path>,
+) -> Result<(Bytes, ExtractionStage)> {
+    let extracted = extract_image_source_with_ffmpeg(path, variant, ffmpeg_path)?;
     let stage = extracted.stage();
 
     match extracted {

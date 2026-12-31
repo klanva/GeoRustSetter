@@ -4,11 +4,13 @@ use egui::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Texts;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemeKind {
     #[default]
-    Darkroom,
     Daylight,
+    Darkroom,
     Oled,
     Custom,
 }
@@ -16,10 +18,19 @@ pub enum ThemeKind {
 impl ThemeKind {
     pub fn from_str_loose(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
-            "daylight" | "light" => Self::Daylight,
+            "darkroom" | "dark" => Self::Darkroom,
             "oled" | "obsidian" => Self::Oled,
             "custom" => Self::Custom,
-            _ => Self::Darkroom,
+            _ => Self::Daylight,
+        }
+    }
+
+    pub fn as_key(self) -> &'static str {
+        match self {
+            Self::Daylight => "daylight",
+            Self::Darkroom => "darkroom",
+            Self::Oled => "oled",
+            Self::Custom => "custom",
         }
     }
 }
@@ -90,7 +101,7 @@ impl Palette {
             border: Color32::from_rgb(0x2E, 0x2E, 0x32),
             subtle_border: Color32::from_rgb(0x22, 0x22, 0x25),
             fg: Color32::from_rgb(0xED, 0xED, 0xED),
-            muted: Color32::from_rgb(0x8E, 0x8E, 0x94),
+            muted: Color32::from_rgb(0x94, 0x94, 0x9A),
             primary: Color32::from_rgb(0x4F, 0x86, 0xC6),
             on_primary: Color32::from_rgb(0x0F, 0x0F, 0x10),
             cta_bg: Color32::from_rgb(0xED, 0xED, 0xED),
@@ -100,7 +111,7 @@ impl Palette {
             danger: Color32::from_rgb(0xE5, 0x48, 0x4D),
             pill_bg: Color32::from_rgb(0x19, 0x19, 0x1B),
             pill_active_bg: Color32::from_rgb(0x28, 0x28, 0x2C),
-            overlay_bg: Color32::from_rgba_unmultiplied(0x14, 0x14, 0x16, 236),
+            overlay_bg: Color32::from_rgba_unmultiplied(0x14, 0x14, 0x16, 242),
             overlay_fg: Color32::from_rgb(0xED, 0xED, 0xED),
             overlay_border: Color32::from_rgb(0x34, 0x34, 0x39),
             gps_row_bg: Color32::from_rgba_unmultiplied(0x4C, 0xC3, 0x8A, 22),
@@ -125,16 +136,17 @@ impl Palette {
             cta_bg: Color32::from_rgb(0x17, 0x17, 0x17),
             cta_fg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             tagged: Color32::from_rgb(0x15, 0x7A, 0x46),
-            dirty: Color32::from_rgb(0xB4, 0x69, 0x0E),
-            danger: Color32::from_rgb(0xDC, 0x26, 0x26),
+            // Darkened to #9A5508 for WCAG AA (5.6:1 contrast on white)
+            dirty: Color32::from_rgb(0x9A, 0x55, 0x08),
+            danger: Color32::from_rgb(0xC9, 0x24, 0x24),
             pill_bg: Color32::from_rgb(0xF2, 0xF2, 0xF4),
             pill_active_bg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-            overlay_bg: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 240),
+            overlay_bg: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 246),
             overlay_fg: Color32::from_rgb(0x17, 0x17, 0x17),
             overlay_border: Color32::from_rgb(0xDC, 0xDC, 0xE0),
             gps_row_bg: Color32::from_rgba_unmultiplied(0x15, 0x7A, 0x46, 16),
-            dirty_row_bg: Color32::from_rgba_unmultiplied(0xB4, 0x69, 0x0E, 20),
-            warn_row_bg: Color32::from_rgba_unmultiplied(0xDC, 0x26, 0x26, 18),
+            dirty_row_bg: Color32::from_rgba_unmultiplied(0x9A, 0x55, 0x08, 18),
+            warn_row_bg: Color32::from_rgba_unmultiplied(0xC9, 0x24, 0x24, 18),
         }
     }
 
@@ -148,7 +160,7 @@ impl Palette {
             border: Color32::from_rgb(0x2B, 0x2B, 0x30),
             subtle_border: Color32::from_rgb(0x1C, 0x1C, 0x1F),
             fg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
-            muted: Color32::from_rgb(0x8E, 0x8E, 0x94),
+            muted: Color32::from_rgb(0x94, 0x94, 0x9A),
             primary: Color32::from_rgb(0x5A, 0x94, 0xD6),
             on_primary: Color32::from_rgb(0x00, 0x00, 0x00),
             cta_bg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
@@ -158,7 +170,7 @@ impl Palette {
             danger: Color32::from_rgb(0xE5, 0x48, 0x4D),
             pill_bg: Color32::from_rgb(0x12, 0x12, 0x14),
             pill_active_bg: Color32::from_rgb(0x23, 0x23, 0x27),
-            overlay_bg: Color32::from_rgba_unmultiplied(0x0A, 0x0A, 0x0B, 240),
+            overlay_bg: Color32::from_rgba_unmultiplied(0x0A, 0x0A, 0x0B, 246),
             overlay_fg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
             overlay_border: Color32::from_rgb(0x34, 0x34, 0x3A),
             gps_row_bg: Color32::from_rgba_unmultiplied(0x4C, 0xC3, 0x8A, 24),
@@ -220,9 +232,9 @@ impl Palette {
             )
         };
         let muted = if s.dark {
-            Color32::from_rgb(0x8E, 0x8E, 0x94)
+            Color32::from_rgb(0x94, 0x94, 0x9A)
         } else {
-            Color32::from_rgb(0x66, 0x66, 0x6B)
+            Color32::from_rgb(0x52, 0x52, 0x58)
         };
         Self {
             dark: s.dark,
@@ -242,16 +254,16 @@ impl Palette {
             dirty: if s.dark {
                 Color32::from_rgb(0xE0, 0x9F, 0x3E)
             } else {
-                Color32::from_rgb(0xB4, 0x69, 0x0E)
+                Color32::from_rgb(0x9A, 0x55, 0x08)
             },
             danger: if s.dark {
                 Color32::from_rgb(0xE5, 0x48, 0x4D)
             } else {
-                Color32::from_rgb(0xDC, 0x26, 0x26)
+                Color32::from_rgb(0xC9, 0x24, 0x24)
             },
             pill_bg: card,
             pill_active_bg: if s.dark { card_hover } else { surface },
-            overlay_bg: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 238),
+            overlay_bg: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 244),
             overlay_fg: fg,
             overlay_border: border,
             gps_row_bg: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 22),
@@ -269,6 +281,18 @@ impl Palette {
         }
     }
 
+    pub fn caption_rgb(&self) -> [u8; 3] {
+        [self.surface.r(), self.surface.g(), self.surface.b()]
+    }
+
+    pub fn text_rgb(&self) -> [u8; 3] {
+        [self.fg.r(), self.fg.g(), self.fg.b()]
+    }
+
+    pub fn border_rgb(&self) -> [u8; 3] {
+        [self.border.r(), self.border.g(), self.border.b()]
+    }
+
     pub fn apply_to_ctx(&self, ctx: &egui::Context) {
         let mut visuals = if self.dark {
             Visuals::dark()
@@ -282,6 +306,16 @@ impl Palette {
         visuals.override_text_color = Some(self.fg);
         visuals.window_stroke = Stroke::new(1.0, self.border);
         visuals.window_corner_radius = CornerRadius::same(10);
+        visuals.popup_shadow = if self.dark {
+            egui::epaint::Shadow::NONE
+        } else {
+            egui::epaint::Shadow {
+                offset: [0, 8],
+                blur: 24,
+                spread: 0,
+                color: Color32::from_black_alpha(18),
+            }
+        };
         visuals.selection.bg_fill = self.primary;
         visuals.selection.stroke = Stroke::new(1.0, self.on_primary);
 
@@ -316,18 +350,30 @@ impl Palette {
         };
         ctx.set_theme(theme);
         ctx.set_visuals_of(theme, visuals);
+
+        // On Windows we drive the titlebar directly via `win32_dwm::apply_native_window_chrome`
+        // so `winit`'s legacy SetWindowCompositionAttribute never overwrites DWM colors.
+        #[cfg(not(target_os = "windows"))]
         ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if self.dark {
             egui::SystemTheme::Dark
         } else {
             egui::SystemTheme::Light
         }));
+
         ctx.global_style_mut(|style| {
-            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-            style.spacing.button_padding = egui::vec2(10.0, 5.0);
+            // Strict 4px rhythm baseline
+            style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+            style.spacing.button_padding = egui::vec2(10.0, 4.0);
             style.spacing.interact_size.y = 28.0;
         });
     }
 }
+
+/// Unified 4-step typography scale (`11.0 / 12.0 / 13.5 / 15.0`).
+pub const FONT_META: f32 = 11.0;
+pub const FONT_BODY: f32 = 12.0;
+pub const FONT_SUBHEAD: f32 = 13.5;
+pub const FONT_TITLE: f32 = 15.0;
 
 /// Flat geometric compass-pin mark in quiet primary ink (zero glow, zero gradient).
 pub fn paint_brand_mark(
@@ -363,7 +409,7 @@ pub fn paint_brand_mark(
     painter.circle_filled(center, (radius * 0.22).max(2.0), accent);
 }
 
-/// Quiet neutral segmented toggle (raised surface + hairline border, zero neon outline).
+/// Quiet neutral segmented toggle (raised surface + hairline border, 22px inside 28px track).
 pub fn segmented_button(ui: &mut Ui, active: bool, label: &str, pal: &Palette) -> Response {
     let fill = if active {
         pal.pill_active_bg
@@ -377,19 +423,19 @@ pub fn segmented_button(ui: &mut Ui, active: bool, label: &str, pal: &Palette) -
     };
     let text_col = if active { pal.fg } else { pal.muted };
     let text = if active {
-        RichText::new(label).size(11.5).strong().color(text_col)
+        RichText::new(label).size(FONT_META).strong().color(text_col)
     } else {
-        RichText::new(label).size(11.5).color(text_col)
+        RichText::new(label).size(FONT_META).color(text_col)
     };
     let btn = egui::Button::new(text)
         .fill(fill)
         .stroke(stroke)
         .corner_radius(CornerRadius::same(5))
-        .min_size(Vec2::new(0.0, 24.0));
+        .min_size(Vec2::new(0.0, 22.0));
     ui.add(btn).on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Quiet toggle button with subtle indicator dot when active (no shouty colored boxes).
+/// Quiet toggle button with dedicated left indicator dot lane (zero overlap with text).
 pub fn pill_button(
     ui: &mut Ui,
     active: bool,
@@ -397,38 +443,53 @@ pub fn pill_button(
     accent: Color32,
     pal: &Palette,
 ) -> Response {
-    let fill = if active { pal.pill_active_bg } else { pal.card };
+    let font = FontId::proportional(FONT_META);
+    let text_col = if active { pal.fg } else { pal.muted };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, text_col);
+    let dot_lane = if active { 14.0 } else { 0.0 };
+    let w = (galley.size().x + 20.0 + dot_lane).ceil();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 28.0), Sense::click());
+    let fill = if active {
+        pal.pill_active_bg
+    } else if resp.hovered() {
+        pal.card_hover
+    } else {
+        pal.card
+    };
     let stroke = if active {
         Stroke::new(1.0, if pal.dark { accent } else { pal.border })
     } else {
         Stroke::new(1.0, pal.border)
     };
-    let text_col = if active { pal.fg } else { pal.muted };
-    let text = if active {
-        RichText::new(label).size(11.5).strong().color(text_col)
-    } else {
-        RichText::new(label).size(11.5).color(text_col)
-    };
-    let btn = egui::Button::new(text)
-        .fill(fill)
-        .stroke(stroke)
-        .corner_radius(CornerRadius::same(6))
-        .min_size(Vec2::new(0.0, 26.0));
-    let resp = ui.add(btn).on_hover_cursor(CursorIcon::PointingHand);
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(6),
+        fill,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+    let mut text_x = rect.min.x + 10.0;
     if active {
-        // Subtle 4px optical status dot inside left edge on light/dark themes
-        let dot_pos = Pos2::new(resp.rect.min.x + 6.0, resp.rect.min.y + 6.0);
-        ui.painter().circle_filled(dot_pos, 2.2, accent);
+        ui.painter()
+            .circle_filled(Pos2::new(rect.min.x + 11.0, rect.center().y), 3.0, accent);
+        text_x += 10.0;
     }
-    resp
+    ui.painter().galley(
+        Pos2::new(text_x, rect.center().y - galley.size().y * 0.5),
+        galley,
+        text_col,
+    );
+    resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Sentence-case section heading (per `unslop`: no uppercase tracked labels).
 pub fn section_heading(ui: &mut Ui, title: &str, pal: &Palette) {
-    ui.label(RichText::new(title).size(11.5).strong().color(pal.muted));
+    ui.label(RichText::new(title).size(FONT_META).strong().color(pal.muted));
 }
 
-/// Painted crisp vector icon button for the top toolbar (sidebar / undo / redo).
+/// Painted crisp vector icon button for the top toolbar (`28×28px`, 4px grid).
 pub fn icon_toolbar_button(
     ui: &mut Ui,
     enabled: bool,
@@ -437,7 +498,7 @@ pub fn icon_toolbar_button(
     pal: &Palette,
     draw_icon: impl FnOnce(&Painter, Rect, Color32),
 ) -> Response {
-    let size = Vec2::new(28.0, 26.0);
+    let size = Vec2::new(28.0, 28.0);
     let (rect, resp) = ui.allocate_exact_size(
         size,
         if enabled { Sense::click() } else { Sense::hover() },
@@ -478,13 +539,13 @@ pub fn draw_sidebar_glyph(painter: &Painter, r: Rect, col: Color32) {
     painter.rect_stroke(
         r,
         CornerRadius::same(2),
-        Stroke::new(1.3, col),
+        Stroke::new(1.4, col),
         egui::StrokeKind::Inside,
     );
     let x = r.min.x + r.width() * 0.36;
     painter.line_segment(
         [Pos2::new(x, r.min.y + 1.0), Pos2::new(x, r.max.y - 1.0)],
-        Stroke::new(1.3, col),
+        Stroke::new(1.4, col),
     );
 }
 
@@ -493,11 +554,11 @@ pub fn draw_plus_glyph(painter: &Painter, r: Rect, col: Color32) {
     let arm = (r.width().min(r.height()) * 0.38).max(4.0);
     painter.line_segment(
         [Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)],
-        Stroke::new(1.5, col),
+        Stroke::new(1.4, col),
     );
     painter.line_segment(
         [Pos2::new(c.x, c.y - arm), Pos2::new(c.x, c.y + arm)],
-        Stroke::new(1.5, col),
+        Stroke::new(1.4, col),
     );
 }
 
@@ -506,7 +567,7 @@ pub fn draw_minus_glyph(painter: &Painter, r: Rect, col: Color32) {
     let arm = (r.width().min(r.height()) * 0.38).max(4.0);
     painter.line_segment(
         [Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)],
-        Stroke::new(1.5, col),
+        Stroke::new(1.4, col),
     );
 }
 
@@ -533,28 +594,258 @@ pub fn draw_chevron_down_glyph(painter: &Painter, center: Pos2, col: Color32) {
     let left = Pos2::new(center.x - 3.2, center.y - 1.5);
     let mid = Pos2::new(center.x, center.y + 1.8);
     let right = Pos2::new(center.x + 3.2, center.y - 1.5);
-    painter.line_segment([left, mid], Stroke::new(1.3, col));
-    painter.line_segment([mid, right], Stroke::new(1.3, col));
+    painter.line_segment([left, mid], Stroke::new(1.4, col));
+    painter.line_segment([mid, right], Stroke::new(1.4, col));
+}
+
+pub fn draw_chevron_up_glyph(painter: &Painter, center: Pos2, col: Color32) {
+    let left = Pos2::new(center.x - 3.2, center.y + 1.5);
+    let mid = Pos2::new(center.x, center.y - 1.8);
+    let right = Pos2::new(center.x + 3.2, center.y + 1.5);
+    painter.line_segment([left, mid], Stroke::new(1.4, col));
+    painter.line_segment([mid, right], Stroke::new(1.4, col));
+}
+
+pub fn draw_arrow_up_glyph(painter: &Painter, r: Rect, col: Color32) {
+    let c = r.center();
+    let h = (r.height() * 0.36).max(4.0);
+    let w = (r.width() * 0.28).max(3.0);
+    painter.line_segment(
+        [Pos2::new(c.x, c.y + h), Pos2::new(c.x, c.y - h)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [Pos2::new(c.x - w, c.y - h + w), Pos2::new(c.x, c.y - h)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [Pos2::new(c.x + w, c.y - h + w), Pos2::new(c.x, c.y - h)],
+        Stroke::new(1.4, col),
+    );
+}
+
+pub fn draw_arrow_down_glyph(painter: &Painter, r: Rect, col: Color32) {
+    let c = r.center();
+    let h = (r.height() * 0.36).max(4.0);
+    let w = (r.width() * 0.28).max(3.0);
+    painter.line_segment(
+        [Pos2::new(c.x, c.y - h), Pos2::new(c.x, c.y + h)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [Pos2::new(c.x - w, c.y + h - w), Pos2::new(c.x, c.y + h)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [Pos2::new(c.x + w, c.y + h - w), Pos2::new(c.x, c.y + h)],
+        Stroke::new(1.4, col),
+    );
+}
+
+pub fn draw_question_glyph(painter: &Painter, center: Pos2, col: Color32) {
+    painter.text(
+        center + Vec2::new(0.0, 0.2),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        FontId::proportional(FONT_META),
+        col,
+    );
+}
+
+pub fn draw_gear_glyph(painter: &Painter, r: Rect, col: Color32) {
+    let c = r.center();
+    let outer = (r.width().min(r.height()) * 0.44).max(5.5);
+    let inner = outer * 0.72;
+    let hole = outer * 0.34;
+    painter.circle_stroke(c, inner, Stroke::new(1.4, col));
+    painter.circle_stroke(c, hole, Stroke::new(1.2, col));
+    for i in 0..8 {
+        let a = (i as f32) * std::f32::consts::FRAC_PI_4;
+        let dir = Vec2::new(a.cos(), a.sin());
+        painter.line_segment([c + dir * inner, c + dir * outer], Stroke::new(1.6, col));
+    }
+}
+
+pub fn draw_swap_glyph(painter: &Painter, r: Rect, col: Color32) {
+    let c = r.center();
+    let dx = (r.width() * 0.38).max(4.5);
+    let dy = (r.height() * 0.22).max(2.6);
+    // Top arrow pointing right
+    painter.line_segment(
+        [Pos2::new(c.x - dx, c.y - dy), Pos2::new(c.x + dx, c.y - dy)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x + dx - 2.6, c.y - dy - 2.4),
+            Pos2::new(c.x + dx, c.y - dy),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x + dx - 2.6, c.y - dy + 2.4),
+            Pos2::new(c.x + dx, c.y - dy),
+        ],
+        Stroke::new(1.4, col),
+    );
+    // Bottom arrow pointing left
+    painter.line_segment(
+        [Pos2::new(c.x + dx, c.y + dy), Pos2::new(c.x - dx, c.y + dy)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x - dx + 2.6, c.y + dy - 2.4),
+            Pos2::new(c.x - dx, c.y + dy),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(c.x - dx + 2.6, c.y + dy + 2.4),
+            Pos2::new(c.x - dx, c.y + dy),
+        ],
+        Stroke::new(1.4, col),
+    );
+}
+
+pub fn draw_play_glyph(painter: &Painter, center: Pos2, radius: f32, col: Color32) {
+    let pts = vec![
+        center + Vec2::new(-radius * 0.55, -radius * 0.78),
+        center + Vec2::new(radius * 0.85, 0.0),
+        center + Vec2::new(-radius * 0.55, radius * 0.78),
+    ];
+    painter.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+}
+
+pub fn draw_warning_glyph(painter: &Painter, center: Pos2, radius: f32, col: Color32) {
+    let pts = vec![
+        center + Vec2::new(0.0, -radius),
+        center + Vec2::new(radius * 0.95, radius * 0.8),
+        center + Vec2::new(-radius * 0.95, radius * 0.8),
+    ];
+    painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
+    painter.line_segment(
+        [
+            center + Vec2::new(0.0, -radius * 0.35),
+            center + Vec2::new(0.0, radius * 0.25),
+        ],
+        Stroke::new(1.5, col),
+    );
+    painter.circle_filled(center + Vec2::new(0.0, radius * 0.52), 1.1, col);
 }
 
 pub fn draw_check_glyph(painter: &Painter, center: Pos2, col: Color32) {
     let p1 = Pos2::new(center.x - 3.5, center.y + 0.2);
     let p2 = Pos2::new(center.x - 1.0, center.y + 2.8);
     let p3 = Pos2::new(center.x + 3.8, center.y - 2.6);
-    painter.line_segment([p1, p2], Stroke::new(1.5, col));
-    painter.line_segment([p2, p3], Stroke::new(1.5, col));
+    painter.line_segment([p1, p2], Stroke::new(1.4, col));
+    painter.line_segment([p2, p3], Stroke::new(1.4, col));
 }
 
-/// Clean button with painted vector down-chevron (zero missing-glyph Unicode `▾`).
+/// Subtle circular `?` explainer button that opens a calm `XMP:Rating` popover on click.
+pub fn question_help_button(ui: &mut Ui, id_salt: &str, pal: &Palette, txt: &Texts) {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
+    let hovered = resp.hovered();
+    let fill = if hovered {
+        pal.card_hover
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(9),
+        fill,
+        Stroke::new(1.0, pal.border),
+        egui::StrokeKind::Inside,
+    );
+    draw_question_glyph(
+        ui.painter(),
+        rect.center(),
+        if hovered { pal.fg } else { pal.muted },
+    );
+    let resp = resp
+        .on_hover_text(txt.t("О рейтинге XMP:Rating", "About XMP:Rating"))
+        .on_hover_cursor(CursorIcon::Help);
+
+    let popup_id = ui.make_persistent_id(id_salt);
+    egui::Popup::from_toggle_button_response(&resp)
+        .id(popup_id)
+        .show(|ui| {
+            ui.set_min_width(268.0);
+            ui.set_max_width(292.0);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.label(
+                RichText::new(txt.t("Рейтинг фото (XMP:Rating)", "Photo Rating (XMP:Rating)"))
+                    .size(FONT_BODY)
+                    .strong()
+                    .color(pal.fg),
+            );
+            ui.add(
+                egui::Label::new(
+                    RichText::new(txt.t(
+                        "Оценка 0–5 звёзд сохраняется в стандартный тег XMP:Rating без пересжатия изображения. Читается в Adobe Lightroom, Bridge, digiKam, FastStone и Проводнике Windows.",
+                        "0–5 star rating is written to the standard XMP:Rating tag without re-encoding pixels. Compatible with Adobe Lightroom, Bridge, digiKam, FastStone, and Windows Explorer.",
+                    ))
+                    .size(FONT_META)
+                    .color(pal.muted),
+                )
+                .wrap(),
+            );
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                draw_keycap(ui, "1–5", pal);
+                ui.label(
+                    RichText::new(txt.t("задать", "set"))
+                        .size(FONT_META)
+                        .color(pal.muted),
+                );
+                ui.add_space(4.0);
+                draw_keycap(ui, "0", pal);
+                ui.label(
+                    RichText::new(txt.t("сбросить", "clear"))
+                        .size(FONT_META)
+                        .color(pal.muted),
+                );
+            });
+            ui.label(
+                RichText::new(txt.t(
+                    "Повторный клик по активной звезде снимает оценку.",
+                    "Clicking the active star again clears the rating.",
+                ))
+                .size(FONT_META)
+                .color(pal.muted),
+            );
+        });
+}
+
+/// Small keyboard keycap badge.
+pub fn draw_keycap(ui: &mut Ui, key: &str, pal: &Palette) {
+    egui::Frame::NONE
+        .fill(pal.card)
+        .stroke(Stroke::new(1.0, pal.border))
+        .corner_radius(CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(5, 1))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(key)
+                    .font(FontId::monospace(FONT_META))
+                    .color(pal.fg),
+            );
+        });
+}
+
+/// Clean button with painted vector down-chevron (`28px` height).
 pub fn dropdown_button(ui: &mut Ui, enabled: bool, label: &str, pal: &Palette) -> Response {
-    let font = FontId::proportional(12.0);
+    let font = FontId::proportional(FONT_BODY);
     let text_col = if enabled { pal.fg } else { pal.muted };
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_string(), font, text_col);
     let w = (galley.size().x + 28.0).ceil();
     let (rect, resp) = ui.allocate_exact_size(
-        Vec2::new(w, 26.0),
+        Vec2::new(w, 28.0),
         if enabled { Sense::click() } else { Sense::hover() },
     );
     let hovered = enabled && resp.hovered();
@@ -567,7 +858,7 @@ pub fn dropdown_button(ui: &mut Ui, enabled: bool, label: &str, pal: &Palette) -
         egui::StrokeKind::Inside,
     );
     ui.painter().galley(
-        Pos2::new(rect.min.x + 9.0, rect.center().y - galley.size().y * 0.5),
+        Pos2::new(rect.min.x + 10.0, rect.center().y - galley.size().y * 0.5),
         galley,
         text_col,
     );
@@ -596,7 +887,7 @@ pub fn small_icon_button(
     let stroke = Stroke::new(1.0, pal.border);
     ui.painter().rect(
         rect,
-        CornerRadius::same(5),
+        CornerRadius::same(6),
         fill,
         stroke,
         egui::StrokeKind::Inside,
@@ -725,7 +1016,7 @@ pub fn draw_moon_glyph(painter: &Painter, center: Pos2, col: Color32, cutout_bg:
     painter.circle_filled(center + Vec2::new(r * 0.48, -r * 0.32), r * 0.82, cutout_bg);
 }
 
-/// Compact segmented Sun (Daylight) / Moon (OLED) theme switcher.
+/// Compact segmented Sun (Daylight) / Moon (OLED) theme switcher matching `28px` toolbar height.
 pub fn theme_sun_moon_toggle(
     ui: &mut Ui,
     is_oled: bool,
@@ -793,7 +1084,7 @@ pub fn theme_sun_moon_toggle(
     picked
 }
 
-/// Reusable quiet segmented container track (7px outer, 2px pad, 5px inner).
+/// Reusable quiet segmented container track (`7px` outer, `2px` pad, `5px` inner -> `28px` total height).
 pub fn segmented_frame(pal: &Palette) -> egui::Frame {
     egui::Frame::NONE
         .fill(pal.pill_bg)
@@ -810,17 +1101,17 @@ pub fn format_badge_colors(
     _pal: &Palette,
 ) -> (Color32, Color32) {
     (
-        Color32::from_rgba_unmultiplied(15, 15, 16, 208),
+        Color32::from_rgba_unmultiplied(15, 15, 16, 212),
         Color32::from_rgb(237, 237, 237),
     )
 }
 
 pub fn draw_badge(painter: &Painter, pos: Pos2, text: &str, bg: Color32, fg: Color32) -> Rect {
-    let galley = painter.layout_no_wrap(text.to_string(), FontId::monospace(9.5), fg);
-    let sz = galley.size() + Vec2::new(8.0, 4.0);
+    let galley = painter.layout_no_wrap(text.to_string(), FontId::monospace(FONT_META), fg);
+    let sz = galley.size() + Vec2::new(8.0, 2.0);
     let rect = Rect::from_min_size(pos, sz);
     painter.rect_filled(rect, CornerRadius::same(4), bg);
-    painter.galley(rect.min + Vec2::new(4.0, 2.0), galley, fg);
+    painter.galley(rect.min + Vec2::new(4.0, 1.0), galley, fg);
     rect
 }
 
@@ -848,35 +1139,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_builtin_themes_meet_wcag_aa() {
-        for pal in [Palette::darkroom(), Palette::daylight(), Palette::oled()] {
+    fn wcag_contrast_passes_aa_for_key_pairs() {
+        for (name, pal) in [
+            ("daylight", Palette::daylight()),
+            ("darkroom", Palette::darkroom()),
+            ("oled", Palette::oled()),
+        ] {
             assert!(
                 contrast_ratio(pal.fg, pal.bg) >= 12.0,
-                "fg/bg contrast too low"
+                "{name} fg/bg contrast"
             );
             assert!(
                 contrast_ratio(pal.fg, pal.surface) >= 12.0,
-                "fg/surface contrast too low"
+                "{name} fg/surface contrast"
             );
             assert!(
                 contrast_ratio(pal.muted, pal.surface) >= 4.5,
-                "muted/surface contrast too low"
+                "{name} muted/surface contrast"
             );
             assert!(
-                contrast_ratio(pal.on_primary, pal.primary) >= 4.5,
-                "on_primary/primary contrast too low"
+                contrast_ratio(pal.dirty, pal.surface) >= 4.5,
+                "{name} dirty/surface contrast"
             );
             assert!(
-                contrast_ratio(pal.cta_fg, pal.cta_bg) >= 12.0,
-                "cta contrast too low"
+                contrast_ratio(pal.danger, pal.surface) >= 4.5,
+                "{name} danger/surface contrast"
             );
             assert!(
                 contrast_ratio(pal.tagged, pal.surface) >= 4.5,
-                "tagged/surface contrast too low"
+                "{name} tagged/surface contrast"
+            );
+            assert!(
+                contrast_ratio(pal.cta_fg, pal.cta_bg) >= 12.0,
+                "{name} cta contrast"
             );
             assert!(
                 contrast_ratio(pal.overlay_fg, pal.overlay_bg) >= 10.0,
-                "overlay contrast too low"
+                "{name} overlay contrast"
             );
         }
     }

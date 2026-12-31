@@ -189,6 +189,27 @@ impl CameraInfo {
         // 36mm full-frame sensor width
         Some(2.0 * (18.0_f32 / fl_35).atan().to_degrees())
     }
+
+    /// Orientation-corrected pixel dimensions `(width, height)`, swapping axes for EXIF
+    /// orientations `5..=8` (90°/270° rotated frames).
+    pub fn effective_dimensions(&self) -> Option<(u32, u32)> {
+        let (w, h) = (self.width?, self.height?);
+        if w == 0 || h == 0 {
+            return None;
+        }
+        if (5..=8).contains(&self.orientation) {
+            Some((h, w))
+        } else {
+            Some((w, h))
+        }
+    }
+
+    /// Image resolution in megapixels (`width * height / 1_000_000`).
+    pub fn megapixels(&self) -> Option<f32> {
+        let (w, h) = self.effective_dimensions()?;
+        let px = (w as f64) * (h as f64);
+        Some((px / 1_000_000.0) as f32)
+    }
 }
 
 /// Editorial / DAM metadata including GeoSetter XMP foreign keys.
@@ -201,6 +222,10 @@ pub struct EditorialInfo {
     pub foreign_keys: Vec<String>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Complete scanned metadata record for one photo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PhotoRecord {
@@ -208,6 +233,10 @@ pub struct PhotoRecord {
     pub file_name: String,
     pub file_size: u64,
     pub mtime_ns: i64,
+    #[serde(default)]
+    pub ctime_ns: Option<i64>,
+    #[serde(default = "default_true")]
+    pub metadata_loaded: bool,
     pub format: PhotoFormat,
     pub has_sidecar_xmp: bool,
     pub sidecar_path: Option<PathBuf>,
@@ -219,6 +248,45 @@ pub struct PhotoRecord {
     pub camera: CameraInfo,
     pub editorial: EditorialInfo,
     pub parse_warning: Option<String>,
+}
+
+impl PhotoRecord {
+    /// Construct an instant Phase-1 skeleton record purely from directory walk metadata
+    /// (zero file opens; `metadata_loaded == false`).
+    pub fn skeleton_from_stat(
+        path: PathBuf,
+        file_size: u64,
+        mtime_ns: i64,
+        ctime_ns: Option<i64>,
+        format: PhotoFormat,
+    ) -> Self {
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Self {
+            path,
+            file_name,
+            file_size,
+            mtime_ns,
+            ctime_ns,
+            metadata_loaded: false,
+            format,
+            has_sidecar_xmp: false,
+            sidecar_path: None,
+            taken_at: None,
+            taken_at_unix_ms: None,
+            tz_offset: None,
+            geo: None,
+            location: LocationInfo::default(),
+            camera: CameraInfo {
+                orientation: 1,
+                ..Default::default()
+            },
+            editorial: EditorialInfo::default(),
+            parse_warning: None,
+        }
+    }
 }
 
 /// Tri-state field patch for batch edits.
@@ -310,7 +378,10 @@ pub struct WritePolicy {
     pub jpeg_mode: JpegWriteMode,
     pub raw_mode: RawWriteMode,
     pub dng_use_sidecar: bool,
+    #[serde(default = "default_true")]
     pub preserve_mtime: bool,
+    #[serde(default = "default_true")]
+    pub preserve_ctime: bool,
     pub create_backup: bool,
     pub write_dual_iptc_xmp: bool,
     pub iptc_utf8: bool,
@@ -325,6 +396,7 @@ impl Default for WritePolicy {
             raw_mode: RawWriteMode::XmpSidecar,
             dng_use_sidecar: true,
             preserve_mtime: true,
+            preserve_ctime: true,
             create_backup: false,
             write_dual_iptc_xmp: true,
             iptc_utf8: true,
