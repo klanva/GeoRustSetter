@@ -1,5 +1,7 @@
-use egui::{CornerRadius, CursorIcon, FontId, RichText, Stroke, Ui, Vec2};
-use grs_core::{FieldPatch, MetadataPatch, PhotoRecord, RawTagEntry, RawWriteMode, WritePolicy};
+use egui::{CornerRadius, CursorIcon, FontId, Key, RichText, Sense, Stroke, Ui, Vec2};
+use grs_core::{
+    FieldPatch, HeadingRef, MetadataPatch, PhotoRecord, RawTagEntry, RawWriteMode, WritePolicy,
+};
 
 use crate::coords::{parse_smart_coordinates, valid_lat_lon};
 use crate::i18n::Texts;
@@ -23,24 +25,34 @@ pub struct InspectorDraft {
     pub lon: String,
     pub alt: String,
     pub heading: String,
+    pub gps_edited: bool,
     pub gps_error: Option<String>,
     pub sublocation: String,
     pub city: String,
     pub state: String,
     pub country: String,
     pub country_code: String,
+    pub loc_edited: bool,
+    pub title: String,
     pub caption: String,
     pub keywords: String,
     pub foreign_keys: String,
     pub rating: i8,
     pub date_shift_secs: String,
+    pub tz_offset: String,
+    pub edit_edited: bool,
     pub tag_search: String,
+    pub inline_edit_tag: Option<(String, String)>,
 }
 
 impl InspectorDraft {
     pub fn load_from(&mut self, p: &PhotoRecord) {
         self.for_path = Some(p.path.clone());
+        self.gps_edited = false;
+        self.loc_edited = false;
+        self.edit_edited = false;
         self.gps_error = None;
+        self.inline_edit_tag = None;
         if let Some(g) = &p.geo {
             self.lat = format!("{:.6}", g.lat);
             self.lon = format!("{:.6}", g.lon);
@@ -57,17 +69,20 @@ impl InspectorDraft {
         self.state = p.location.state.clone().unwrap_or_default();
         self.country = p.location.country.clone().unwrap_or_default();
         self.country_code = p.location.country_code.clone().unwrap_or_default();
+        self.title = p.editorial.title.clone().unwrap_or_default();
         self.caption = p.editorial.caption.clone().unwrap_or_default();
         self.keywords = p.editorial.keywords.join(", ");
         self.foreign_keys = p.editorial.foreign_keys.join(", ");
         self.rating = p.editorial.rating.unwrap_or(0);
         self.date_shift_secs.clear();
+        self.tz_offset = p.tz_offset.clone().unwrap_or_default();
     }
 }
 
 #[derive(Default)]
 pub struct InspectorAction {
     pub apply_patch: Option<MetadataPatch>,
+    pub revert_active: bool,
     pub reverse_geocode_selected: bool,
     pub copy_gps: Option<String>,
     pub open_preview: bool,
@@ -91,10 +106,10 @@ pub fn show_inspector(
         ui.centered_and_justified(|ui| {
             ui.label(
                 RichText::new(txt.t(
-                    "Выберите кадр для просмотра координат и всех тегов EXIF / IPTC / XMP",
-                    "Select a photo to inspect coordinates and all EXIF / IPTC / XMP tags",
+                    "Выберите кадр для просмотра координат и тегов EXIF / IPTC / XMP",
+                    "Select a photo to inspect coordinates and EXIF / IPTC / XMP tags",
                 ))
-                .size(12.5)
+                .size(12.0)
                 .color(pal.muted),
             );
         });
@@ -105,9 +120,9 @@ pub fn show_inspector(
         draft.load_from(photo);
     }
 
-    ui.spacing_mut().item_spacing.y = 6.0;
+    ui.spacing_mut().item_spacing.y = 8.0;
 
-    // 1. Active Photo Summary Header
+    // 1. Active Photo Summary Header (filename, format, status, Revert, Preview)
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let (fmt_bg, fmt_fg) = format_badge_colors(
@@ -139,17 +154,6 @@ pub fn show_inspector(
             .truncate(),
         );
 
-        if is_dirty {
-            ui.label(
-                RichText::new(txt.t("● изм.", "● dirty"))
-                    .size(11.0)
-                    .strong()
-                    .color(pal.dirty),
-            );
-        } else if photo.geo.is_some() {
-            ui.label(RichText::new("● GPS").size(11.0).color(pal.tagged));
-        }
-
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let preview_lbl = if photo.format.is_video() {
                 txt.t("Плеер", "Play")
@@ -157,7 +161,10 @@ pub fn show_inspector(
                 txt.t("Просмотр", "Preview")
             };
             if ui
-                .button(RichText::new(preview_lbl).size(11.5))
+                .add(
+                    egui::Button::new(RichText::new(preview_lbl).size(11.5))
+                        .min_size(Vec2::new(0.0, 24.0)),
+                )
                 .on_hover_cursor(CursorIcon::PointingHand)
                 .clicked()
             {
@@ -167,25 +174,88 @@ pub fn show_inspector(
                     action.open_preview = true;
                 }
             }
-            if selected_count > 1 {
-                egui::Frame::NONE
-                    .fill(pal.pill_active_bg)
-                    .corner_radius(CornerRadius::same(4))
-                    .stroke(Stroke::new(1.0, pal.primary))
-                    .inner_margin(egui::Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new(format!("{selected_count} {}", txt.t("выбр.", "sel")))
-                                .size(10.5)
-                                .strong()
-                                .color(if pal.dark { pal.fg } else { pal.primary }),
-                        );
-                    });
+            if is_dirty
+                && ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(txt.t("Сброс", "Revert"))
+                                .size(11.0)
+                                .color(pal.dirty),
+                        )
+                        .min_size(Vec2::new(0.0, 24.0)),
+                    )
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(txt.t(
+                        "Отменить несохранённые правки этого кадра",
+                        "Discard unsaved edits on this photo",
+                    ))
+                    .clicked()
+            {
+                action.revert_active = true;
             }
         });
     });
 
-    // 2. Always-Visible Responsive GPS Quick-Edit Card (never overflows horizontally!)
+    // Sub-row: status, selection count & instant interactive star rating (Lightroom-style!)
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if is_dirty {
+            ui.label(
+                RichText::new(txt.t("● не сохранено", "● unsaved"))
+                    .size(11.0)
+                    .color(pal.dirty),
+            );
+        } else if photo.geo.is_some() {
+            ui.label(RichText::new("● GPS").size(11.0).color(pal.tagged));
+        } else {
+            ui.label(
+                RichText::new(txt.t("○ без GPS", "○ no GPS"))
+                    .size(11.0)
+                    .color(pal.muted),
+            );
+        }
+        if selected_count > 1 {
+            ui.label(
+                RichText::new(format!("· {selected_count} {}", txt.t("выбрано", "selected")))
+                    .size(11.0)
+                    .color(pal.muted),
+            );
+        }
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 1.0;
+            for star in (1..=5_i8).rev() {
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(18.0, 18.0), egui::Sense::click());
+                let filled = star <= draft.rating;
+                draw_star_glyph(
+                    ui.painter(),
+                    rect.center(),
+                    6.2,
+                    filled,
+                    if filled { pal.dirty } else { pal.border },
+                );
+                if resp
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(txt.t("Рейтинг (клавиши 1–5, 0 сброс)", "Rating (keys 1–5, 0 clear)"))
+                    .clicked()
+                {
+                    let next = if draft.rating == star { 0 } else { star };
+                    draft.rating = next;
+                    action.apply_patch = Some(MetadataPatch {
+                        rating: if next == 0 {
+                            FieldPatch::Clear
+                        } else {
+                            FieldPatch::Set(next)
+                        },
+                        ..Default::default()
+                    });
+                }
+            }
+        });
+    });
+
+    // 2. Direct-Edit GPS Card (auto-stages on Enter / blur — ZERO Apply-button friction!)
     egui::Frame::NONE
         .fill(pal.card)
         .corner_radius(CornerRadius::same(8))
@@ -193,13 +263,14 @@ pub fn show_inspector(
             1.0,
             if is_dirty { pal.dirty } else { pal.border },
         ))
-        .inner_margin(egui::Margin::symmetric(10, 6))
+        .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 5.0);
             let avail_w = ui.available_width();
-            let lbl_w = 54.0_f32;
-            let field_w = ((avail_w - lbl_w * 2.0 - 22.0) * 0.5).max(86.0);
+            let lbl_w = 50.0_f32;
+            let field_w = ((avail_w - lbl_w * 2.0 - 20.0) * 0.5).max(74.0);
 
+            let mut commit_gps = false;
             ui.horizontal(|ui| {
                 ui.add_sized(
                     [lbl_w, 22.0],
@@ -212,7 +283,7 @@ pub fn show_inspector(
                 let r_lat = ui.add(
                     egui::TextEdit::singleline(&mut draft.lat)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.5))
+                        .font(FontId::monospace(11.0))
                         .hint_text("45.923700"),
                 );
                 ui.add_sized(
@@ -226,11 +297,17 @@ pub fn show_inspector(
                 let r_lon = ui.add(
                     egui::TextEdit::singleline(&mut draft.lon)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.5))
+                        .font(FontId::monospace(11.0))
                         .hint_text("6.869400"),
                 );
                 if r_lat.changed() || r_lon.changed() {
+                    draft.gps_edited = true;
                     draft.gps_error = None;
+                }
+                if (r_lat.lost_focus() || r_lon.lost_focus())
+                    && (draft.gps_edited || ui.input(|i| i.key_pressed(Key::Enter)))
+                {
+                    commit_gps = true;
                 }
             });
 
@@ -243,10 +320,10 @@ pub fn show_inspector(
                             .color(pal.muted),
                     ),
                 );
-                ui.add(
+                let r_alt = ui.add(
                     egui::TextEdit::singleline(&mut draft.alt)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.5))
+                        .font(FontId::monospace(11.0))
                         .hint_text("m"),
                 );
                 ui.add_sized(
@@ -257,77 +334,84 @@ pub fn show_inspector(
                             .color(pal.muted),
                     ),
                 );
-                ui.add(
+                let r_hd = ui.add(
                     egui::TextEdit::singleline(&mut draft.heading)
                         .desired_width(field_w)
-                        .font(FontId::monospace(11.5))
+                        .font(FontId::monospace(11.0))
                         .hint_text("0..360"),
                 );
+                if r_alt.changed() || r_hd.changed() {
+                    draft.gps_edited = true;
+                }
+                if (r_alt.lost_focus() || r_hd.lost_focus())
+                    && (draft.gps_edited || ui.input(|i| i.key_pressed(Key::Enter)))
+                {
+                    commit_gps = true;
+                }
             });
 
+            if commit_gps && draft.gps_edited {
+                draft.gps_edited = false;
+                if draft.lat.trim().is_empty() && draft.lon.trim().is_empty() {
+                    draft.gps_error = None;
+                    action.apply_patch = Some(MetadataPatch::clear_geo());
+                } else if let (Ok(la), Ok(lo)) = (
+                    draft.lat.trim().parse::<f64>(),
+                    draft.lon.trim().parse::<f64>(),
+                ) {
+                    if valid_lat_lon(la, lo) {
+                        draft.gps_error = None;
+                        let mut patch = MetadataPatch {
+                            lat: FieldPatch::Set(la),
+                            lon: FieldPatch::Set(lo),
+                            ..Default::default()
+                        };
+                        if let Ok(al) = draft.alt.trim().parse::<f64>() {
+                            patch.altitude_m = FieldPatch::Set(al);
+                        } else if draft.alt.trim().is_empty() {
+                            patch.altitude_m = FieldPatch::Clear;
+                        }
+                        if let Ok(hd) = draft.heading.trim().parse::<f64>() {
+                            patch.heading_deg = FieldPatch::Set(hd.rem_euclid(360.0));
+                        } else if draft.heading.trim().is_empty() {
+                            patch.heading_deg = FieldPatch::Clear;
+                        }
+                        action.apply_patch = Some(patch);
+                    } else {
+                        draft.gps_error = Some(
+                            txt.t(
+                                "Широта -90..90, долгота -180..180",
+                                "Lat must be -90..90, lon -180..180",
+                            )
+                            .to_string(),
+                        );
+                    }
+                } else {
+                    draft.gps_error = Some(
+                        txt.t(
+                            "Неверный формат координат",
+                            "Invalid coordinate format",
+                        )
+                        .to_string(),
+                    );
+                }
+            }
+
             if let Some(err) = &draft.gps_error {
-                ui.label(RichText::new(err).size(11.0).color(pal.danger));
+                ui.label(RichText::new(err).size(10.5).color(pal.danger));
             }
 
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
-                let apply_btn = egui::Button::new(
-                    RichText::new(txt.t("Применить", "Apply"))
-                        .size(11.5)
-                        .strong()
-                        .color(pal.on_primary),
-                )
-                .fill(pal.primary)
-                .corner_radius(CornerRadius::same(5))
-                .min_size(Vec2::new(0.0, 24.0));
-
-                if ui
-                    .add(apply_btn)
-                    .on_hover_cursor(CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    match (
-                        draft.lat.trim().parse::<f64>(),
-                        draft.lon.trim().parse::<f64>(),
-                    ) {
-                        (Ok(la), Ok(lo)) if valid_lat_lon(la, lo) => {
-                            draft.gps_error = None;
-                            let mut patch = MetadataPatch {
-                                lat: FieldPatch::Set(la),
-                                lon: FieldPatch::Set(lo),
-                                ..Default::default()
-                            };
-                            if let Ok(al) = draft.alt.trim().parse::<f64>() {
-                                patch.altitude_m = FieldPatch::Set(al);
-                            } else if draft.alt.trim().is_empty() {
-                                patch.altitude_m = FieldPatch::Unchanged;
-                            }
-                            if let Ok(hd) = draft.heading.trim().parse::<f64>() {
-                                patch.heading_deg = FieldPatch::Set(hd.rem_euclid(360.0));
-                            }
-                            action.apply_patch = Some(patch);
-                        }
-                        _ => {
-                            draft.gps_error = Some(
-                                txt.t(
-                                    "Неверные координаты: широта -90..90, долгота -180..180",
-                                    "Invalid coordinates: lat -90..90, lon -180..180",
-                                )
-                                .to_string(),
-                            );
-                        }
-                    }
-                }
-
                 if ui
                     .add(
-                        egui::Button::new(RichText::new(txt.geocode_offline()).size(11.5))
-                            .min_size(Vec2::new(0.0, 24.0)),
+                        egui::Button::new(RichText::new(txt.geocode_offline()).size(11.0))
+                            .min_size(Vec2::new(0.0, 23.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(txt.t(
-                        "Определить город и страну офлайн (<1 мкс)",
-                        "Reverse-geocode city & country offline (<1 µs)",
+                        "Заполнить город и страну по координатам (<1 мкс офлайн)",
+                        "Fill city & country from coordinates (<1 µs offline)",
                     ))
                     .clicked()
                 {
@@ -337,8 +421,8 @@ pub fn show_inspector(
                 if ui
                     .add_enabled(
                         photo.geo.is_some(),
-                        egui::Button::new(RichText::new(txt.copy_gps()).size(11.5))
-                            .min_size(Vec2::new(0.0, 24.0)),
+                        egui::Button::new(RichText::new(txt.copy_gps()).size(11.0))
+                            .min_size(Vec2::new(0.0, 23.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .clicked()
@@ -350,13 +434,13 @@ pub fn show_inspector(
 
                 if ui
                     .add(
-                        egui::Button::new(RichText::new(txt.paste_gps()).size(11.5))
-                            .min_size(Vec2::new(0.0, 24.0)),
+                        egui::Button::new(RichText::new(txt.paste_gps()).size(11.0))
+                            .min_size(Vec2::new(0.0, 23.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(txt.t(
-                        "Умная вставка из буфера обмена (десятичные, DMS, Google Maps / OSM URL)",
-                        "Smart Paste from clipboard (decimal, DMS, Google Maps / OSM URL)",
+                        "Умная вставка из буфера обмена (десятичные, DMS, Google Maps / OSM)",
+                        "Smart Paste from clipboard (decimal, DMS, Google Maps / OSM)",
                     ))
                     .clicked()
                 {
@@ -365,6 +449,7 @@ pub fn show_inspector(
                         draft.lat = format!("{la:.6}");
                         draft.lon = format!("{lo:.6}");
                         draft.gps_error = None;
+                        draft.gps_edited = false;
                         action.apply_patch = Some(MetadataPatch {
                             lat: FieldPatch::Set(la),
                             lon: FieldPatch::Set(lo),
@@ -373,8 +458,8 @@ pub fn show_inspector(
                     } else {
                         draft.gps_error = Some(
                             txt.t(
-                                "В буфере обмена не найдены координаты",
-                                "No valid coordinates found in clipboard",
+                                "В буфере обмена нет координат",
+                                "No valid coordinates in clipboard",
                             )
                             .to_string(),
                         );
@@ -382,93 +467,75 @@ pub fn show_inspector(
                 }
 
                 if ui
-                    .add(
+                    .add_enabled(
+                        photo.geo.is_some(),
                         egui::Button::new(
                             RichText::new(txt.clear_gps())
-                                .size(11.5)
+                                .size(11.0)
                                 .color(pal.danger),
                         )
-                        .min_size(Vec2::new(0.0, 24.0)),
+                        .min_size(Vec2::new(0.0, 23.0)),
                     )
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .clicked()
                 {
                     draft.gps_error = None;
+                    draft.gps_edited = false;
                     action.apply_patch = Some(MetadataPatch::clear_geo());
                 }
-
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(txt.scrub_all())
-                                .size(11.5)
-                                .color(pal.danger),
-                        )
-                        .min_size(Vec2::new(0.0, 24.0)),
-                    )
-                    .on_hover_cursor(CursorIcon::PointingHand)
-                    .on_hover_text(txt.t(
-                        "Стереть GPS и все поля адреса IPTC/XMP (приватность)",
-                        "Clear GPS and all IPTC/XMP location fields (privacy scrub)",
-                    ))
-                    .clicked()
-                {
-                    draft.gps_error = None;
-                    let mut p = MetadataPatch::clear_geo();
-                    p.sublocation = FieldPatch::Clear;
-                    p.city = FieldPatch::Clear;
-                    p.state = FieldPatch::Clear;
-                    p.country = FieldPatch::Clear;
-                    p.country_code = FieldPatch::Clear;
-                    action.apply_patch = Some(p);
-                }
             });
         });
 
-    // 3. Clean 2-Tab Segmented Switcher (All Tags default + Location & Editorial)
+    // 3. Clean 2-Tab Segmented Switcher (All Tags default + Location & Edit)
     ui.horizontal(|ui| {
         segmented_frame(pal).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let tags_lbl = format!("{} ({})", txt.tab_all_tags(), all_tags.len());
-            if segmented_button(ui, draft.tab == InspectorTab::AllTags, &tags_lbl, pal).clicked() {
-                draft.tab = InspectorTab::AllTags;
-            }
-            if segmented_button(
-                ui,
-                draft.tab == InspectorTab::EditFields,
-                txt.tab_edit_fields(),
-                pal,
-            )
-            .clicked()
-            {
-                draft.tab = InspectorTab::EditFields;
-            }
-        });
-
-        if draft.tab == InspectorTab::AllTags {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !draft.tag_search.is_empty()
-                    && ui
-                        .small_button("×")
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let tags_lbl = format!("{} ({})", txt.tab_all_tags(), all_tags.len());
+                if segmented_button(ui, draft.tab == InspectorTab::AllTags, &tags_lbl, pal)
+                    .clicked()
                 {
-                    draft.tag_search.clear();
+                    draft.tab = InspectorTab::AllTags;
                 }
-                ui.add(
-                    egui::TextEdit::singleline(&mut draft.tag_search)
-                        .desired_width(145.0)
-                        .font(FontId::proportional(11.5))
-                        .hint_text(txt.t("Поиск тегов...", "Filter tags...")),
-                );
+                if segmented_button(
+                    ui,
+                    draft.tab == InspectorTab::EditFields,
+                    txt.tab_edit_fields(),
+                    pal,
+                )
+                .clicked()
+                {
+                    draft.tab = InspectorTab::EditFields;
+                }
             });
-        }
+        });
     });
 
-    // 4. Active Tab Content (generous full remaining scroll area!)
+    if draft.tab == InspectorTab::AllTags {
+        ui.horizontal(|ui| {
+            let has_q = !draft.tag_search.is_empty();
+            let w = (ui.available_width() - if has_q { 28.0 } else { 0.0 }).max(100.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut draft.tag_search)
+                    .desired_width(w)
+                    .font(FontId::proportional(11.5))
+                    .hint_text(txt.t("Поиск тегов EXIF / IPTC / XMP...", "Filter EXIF / IPTC / XMP tags...")),
+            );
+            if has_q
+                && ui
+                    .add(egui::Button::new("×").min_size(Vec2::new(22.0, 22.0)))
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .clicked()
+            {
+                draft.tag_search.clear();
+            }
+        });
+    }
+
+    // 4. Full-height scrollable tab content
     match draft.tab {
         InspectorTab::AllTags => {
-            show_all_tags_tab(ui, all_tags, is_dirty, &draft.tag_search, pal, txt);
+            show_all_tags_tab(ui, draft, all_tags, is_dirty, pal, txt, &mut action);
         }
         InspectorTab::EditFields => {
             show_edit_fields_tab(ui, draft, policy, pal, txt, &mut action);
@@ -480,13 +547,14 @@ pub fn show_inspector(
 
 fn show_all_tags_tab(
     ui: &mut Ui,
+    draft: &mut InspectorDraft,
     all_tags: &[RawTagEntry],
     is_dirty: bool,
-    search: &str,
     pal: &Palette,
     txt: &Texts,
+    action: &mut InspectorAction,
 ) {
-    let needle = search.trim().to_lowercase();
+    let needle = draft.tag_search.trim().to_lowercase();
     let group_order = ["GPS", "Time", "Camera", "Image", "IPTC", "XMP", "File"];
 
     egui::ScrollArea::vertical()
@@ -496,7 +564,7 @@ fn show_all_tags_tab(
             ui.spacing_mut().item_spacing.y = 3.0;
             let mut rendered_any = false;
             let avail_row_w = ui.available_width();
-            let tag_col_w = (avail_row_w * 0.40).clamp(140.0, 210.0);
+            let tag_col_w = (avail_row_w * 0.42).clamp(124.0, 175.0);
 
             for group in group_order {
                 let items: Vec<&RawTagEntry> = all_tags
@@ -521,11 +589,7 @@ fn show_all_tags_tab(
                     "XMP" => "XMP",
                     _ => txt.t("Файл", "File"),
                 };
-                let g_col = if group == "GPS" {
-                    pal.tagged
-                } else {
-                    pal.primary
-                };
+                let g_col = if group == "GPS" { pal.tagged } else { pal.fg };
                 egui::CollapsingHeader::new(
                     RichText::new(format!("{group_title}  ({})", items.len()))
                         .size(11.5)
@@ -535,12 +599,18 @@ fn show_all_tags_tab(
                 .id_salt(("grs_tag_grp", group))
                 .default_open(true)
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.spacing_mut().item_spacing.y = 1.5;
                     for (idx, entry) in items.iter().enumerate() {
                         let is_gps = group == "GPS"
                             || entry.tag.to_ascii_lowercase().contains("gps")
                             || entry.tag.to_ascii_lowercase().contains("location");
                         let is_warn = entry.tag.to_ascii_lowercase().contains("warn");
+                        let editable = is_editable_tag(&entry.tag);
+                        let is_editing = draft
+                            .inline_edit_tag
+                            .as_ref()
+                            .is_some_and(|(k, _)| k == &entry.tag);
+
                         let row_bg = if is_warn {
                             pal.warn_row_bg
                         } else if is_dirty && is_gps {
@@ -555,11 +625,11 @@ fn show_all_tags_tab(
                         egui::Frame::NONE
                             .fill(row_bg)
                             .corner_radius(CornerRadius::same(4))
-                            .inner_margin(egui::Margin::symmetric(8, 3))
+                            .inner_margin(egui::Margin::symmetric(8, 2))
                             .show(ui, |ui| {
-                                ui.set_min_width((avail_row_w - 28.0).max(200.0));
+                                ui.set_min_width((avail_row_w - 28.0).max(180.0));
                                 ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
+                                    ui.spacing_mut().item_spacing.x = 8.0;
                                     ui.allocate_ui_with_layout(
                                         Vec2::new(tag_col_w, 16.0),
                                         egui::Layout::left_to_right(egui::Align::Center),
@@ -580,18 +650,76 @@ fn show_all_tags_tab(
                                             );
                                         },
                                     );
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&entry.value)
-                                                .font(FontId::monospace(10.5))
-                                                .color(if is_dirty && is_gps {
-                                                    pal.dirty
-                                                } else {
-                                                    pal.fg
-                                                }),
-                                        )
-                                        .wrap(),
-                                    );
+
+                                    if is_editing {
+                                        let mut commit_val: Option<String> = None;
+                                        let mut cancel = false;
+                                        if let Some((_, ref mut buf)) = draft.inline_edit_tag {
+                                            let r = ui.add(
+                                                egui::TextEdit::singleline(buf)
+                                                    .desired_width(ui.available_width().max(90.0))
+                                                    .font(FontId::monospace(10.5)),
+                                            );
+                                            if !r.has_focus() && !r.lost_focus() {
+                                                r.request_focus();
+                                            }
+                                            if ui.input(|i| i.key_pressed(Key::Escape)) {
+                                                cancel = true;
+                                            } else if r.lost_focus()
+                                                || ui.input(|i| i.key_pressed(Key::Enter))
+                                            {
+                                                commit_val = Some(buf.clone());
+                                            }
+                                        }
+                                        if cancel {
+                                            draft.inline_edit_tag = None;
+                                        } else if let Some(val) = commit_val {
+                                            if let Some(patch) =
+                                                build_patch_for_tag(&entry.tag, &val)
+                                            {
+                                                action.apply_patch = Some(patch);
+                                            }
+                                            draft.inline_edit_tag = None;
+                                        }
+                                    } else if editable {
+                                        let val_col = if is_dirty && is_gps {
+                                            pal.dirty
+                                        } else {
+                                            pal.fg
+                                        };
+                                        let resp = ui
+                                            .add(
+                                                egui::Label::new(
+                                                    RichText::new(&entry.value)
+                                                        .font(FontId::monospace(10.5))
+                                                        .color(val_col),
+                                                )
+                                                .wrap()
+                                                .sense(Sense::click()),
+                                            )
+                                            .on_hover_cursor(CursorIcon::Text)
+                                            .on_hover_text(txt.t(
+                                                "Нажмите, чтобы изменить значение тега",
+                                                "Click to edit this tag value inline",
+                                            ));
+                                        if resp.clicked() {
+                                            draft.inline_edit_tag =
+                                                Some((entry.tag.clone(), entry.value.clone()));
+                                        }
+                                    } else {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(&entry.value)
+                                                    .font(FontId::monospace(10.5))
+                                                    .color(if is_dirty && is_gps {
+                                                        pal.dirty
+                                                    } else {
+                                                        pal.fg
+                                                    }),
+                                            )
+                                            .wrap(),
+                                        );
+                                    }
                                 });
                             });
                     }
@@ -629,10 +757,10 @@ fn show_edit_fields_tab(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
-            let lbl_w = 96.0_f32;
-            let field_w = (ui.available_width() - lbl_w - 34.0).max(140.0);
+            let lbl_w = 88.0_f32;
+            let field_w = (ui.available_width() - lbl_w - 30.0).max(120.0);
 
-            // Section A: IPTC / XMP Location Hierarchy
+            // Section A: IPTC / XMP Location (auto-commits on Enter or blur!)
             egui::Frame::NONE
                 .fill(pal.card)
                 .corner_radius(CornerRadius::same(8))
@@ -645,12 +773,13 @@ fn show_edit_fields_tab(
                         txt.t("Местоположение IPTC / XMP", "IPTC / XMP Location"),
                         pal,
                     );
+                    let mut commit_loc = false;
                     for (label, value, width) in [
                         (txt.t("Район", "Sublocation"), &mut draft.sublocation, field_w),
                         (txt.t("Город", "City"), &mut draft.city, field_w),
                         (txt.t("Регион", "State"), &mut draft.state, field_w),
                         (txt.t("Страна", "Country"), &mut draft.country, field_w),
-                        (txt.t("Код (ISO)", "Country Code"), &mut draft.country_code, 84.0),
+                        (txt.t("Код (ISO)", "Country Code"), &mut draft.country_code, 76.0),
                     ] {
                         ui.horizontal(|ui| {
                             ui.add_sized(
@@ -659,22 +788,21 @@ fn show_edit_fields_tab(
                                     RichText::new(label).size(11.5).color(pal.muted),
                                 ),
                             );
-                            ui.add(
+                            let r = ui.add(
                                 egui::TextEdit::singleline(value)
                                     .desired_width(width)
                                     .font(FontId::proportional(11.5)),
                             );
+                            if r.changed() {
+                                draft.loc_edited = true;
+                            }
+                            if r.lost_focus() && draft.loc_edited {
+                                commit_loc = true;
+                            }
                         });
                     }
-                    if ui
-                        .button(
-                            RichText::new(txt.t("Применить адрес", "Apply Location"))
-                                .size(11.5)
-                                .color(pal.primary),
-                        )
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
+                    if commit_loc {
+                        draft.loc_edited = false;
                         let to_patch = |s: &str| {
                             let t = s.trim();
                             if t.is_empty() {
@@ -692,9 +820,27 @@ fn show_edit_fields_tab(
                             ..Default::default()
                         });
                     }
+
+                    if ui
+                        .button(
+                            RichText::new(txt.t("Очистить всю локацию", "Scrub All Location"))
+                                .size(11.0)
+                                .color(pal.danger),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        let mut p = MetadataPatch::clear_geo();
+                        p.sublocation = FieldPatch::Clear;
+                        p.city = FieldPatch::Clear;
+                        p.state = FieldPatch::Clear;
+                        p.country = FieldPatch::Clear;
+                        p.country_code = FieldPatch::Clear;
+                        action.apply_patch = Some(p);
+                    }
                 });
 
-            // Section B: Editorial, Keywords, Rating & Date Shift
+            // Section B: Editorial, Keywords & Date Shift (auto-commits on Enter or blur!)
             egui::Frame::NONE
                 .fill(pal.card)
                 .corner_radius(CornerRadius::same(8))
@@ -704,21 +850,28 @@ fn show_edit_fields_tab(
                     ui.spacing_mut().item_spacing.y = 6.0;
                     section_heading(
                         ui,
-                        txt.t("Описание, рейтинг и дата", "Editorial, Rating & Date"),
+                        txt.t("Описание, теги и дата", "Editorial, Keywords & Date"),
                         pal,
                     );
+                    let mut commit_edit = false;
                     for (label, value, hint) in [
+                        (txt.t("Заголовок", "Title"), &mut draft.title, ""),
                         (txt.t("Описание", "Caption"), &mut draft.caption, ""),
                         (
-                            txt.t("Теги / слова", "Keywords"),
+                            txt.t("Ключевые слова", "Keywords"),
                             &mut draft.keywords,
-                            "alps, winter, portrait",
+                            "alps, winter",
                         ),
                         ("ForeignKeys", &mut draft.foreign_keys, "ID-1, ID-2"),
                         (
                             txt.t("Сдвиг даты (с)", "Date shift (s)"),
                             &mut draft.date_shift_secs,
                             "+3600 / -120",
+                        ),
+                        (
+                            txt.t("Часовой пояс", "Timezone"),
+                            &mut draft.tz_offset,
+                            "+03:00",
                         ),
                     ] {
                         ui.horizontal(|ui| {
@@ -728,75 +881,39 @@ fn show_edit_fields_tab(
                                     RichText::new(label).size(11.5).color(pal.muted),
                                 ),
                             );
-                            ui.add(
+                            let r = ui.add(
                                 egui::TextEdit::singleline(value)
                                     .desired_width(field_w)
                                     .hint_text(hint),
                             );
+                            if r.changed() {
+                                draft.edit_edited = true;
+                            }
+                            if r.lost_focus() && draft.edit_edited {
+                                commit_edit = true;
+                            }
                         });
                     }
-
-                    // Interactive vector star rating row
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [lbl_w, 22.0],
-                            egui::Label::new(
-                                RichText::new(txt.t("Рейтинг", "Rating"))
-                                    .size(11.5)
-                                    .color(pal.muted),
-                            ),
-                        );
-                        for star in 1..=5_i8 {
-                            let (rect, resp) =
-                                ui.allocate_exact_size(Vec2::new(22.0, 22.0), egui::Sense::click());
-                            let filled = star <= draft.rating;
-                            draw_star_glyph(
-                                ui.painter(),
-                                rect.center(),
-                                7.5,
-                                filled,
-                                if filled { pal.dirty } else { pal.muted },
-                            );
-                            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                                draft.rating = if draft.rating == star { 0 } else { star };
-                            }
-                        }
-                        if draft.rating > 0
-                            && ui
-                                .small_button("×")
-                                .on_hover_cursor(CursorIcon::PointingHand)
-                                .clicked()
-                        {
-                            draft.rating = 0;
-                        }
-                    });
-
-                    if ui
-                        .button(
-                            RichText::new(txt.t("Применить поля", "Apply Editorial"))
-                                .size(11.5)
-                                .color(pal.primary),
-                        )
-                        .on_hover_cursor(CursorIcon::PointingHand)
-                        .clicked()
-                    {
+                    if commit_edit {
+                        draft.edit_edited = false;
                         let split_list = |s: &str| -> Vec<String> {
                             s.split(',')
                                 .map(|v| v.trim().to_string())
                                 .filter(|v| !v.is_empty())
                                 .collect()
                         };
+                        let to_opt = |s: &str| {
+                            let t = s.trim();
+                            if t.is_empty() {
+                                FieldPatch::Clear
+                            } else {
+                                FieldPatch::Set(t.to_string())
+                            }
+                        };
                         let mut p = MetadataPatch {
-                            caption: if draft.caption.trim().is_empty() {
-                                FieldPatch::Clear
-                            } else {
-                                FieldPatch::Set(draft.caption.trim().to_string())
-                            },
-                            rating: if draft.rating == 0 {
-                                FieldPatch::Clear
-                            } else {
-                                FieldPatch::Set(draft.rating)
-                            },
+                            title: to_opt(&draft.title),
+                            caption: to_opt(&draft.caption),
+                            tz_offset: to_opt(&draft.tz_offset),
                             keywords_replace: Some(split_list(&draft.keywords)),
                             foreign_keys_replace: Some(split_list(&draft.foreign_keys)),
                             ..Default::default()
@@ -829,27 +946,29 @@ fn show_edit_fields_tab(
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("RAW:").size(11.5).color(pal.muted));
                         segmented_frame(pal).show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            if segmented_button(
-                                ui,
-                                policy.raw_mode == RawWriteMode::XmpSidecar,
-                                txt.t("XMP (<1 мс)", "XMP (<1 ms)"),
-                                pal,
-                            )
-                            .clicked()
-                            {
-                                policy.raw_mode = RawWriteMode::XmpSidecar;
-                            }
-                            if segmented_button(
-                                ui,
-                                policy.raw_mode == RawWriteMode::ExifToolEmbedded,
-                                txt.t("Внутрь RAW", "Embed RAW"),
-                                pal,
-                            )
-                            .clicked()
-                            {
-                                policy.raw_mode = RawWriteMode::ExifToolEmbedded;
-                            }
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                if segmented_button(
+                                    ui,
+                                    policy.raw_mode == RawWriteMode::XmpSidecar,
+                                    txt.t("XMP (<1 мс)", "XMP (<1 ms)"),
+                                    pal,
+                                )
+                                .clicked()
+                                {
+                                    policy.raw_mode = RawWriteMode::XmpSidecar;
+                                }
+                                if segmented_button(
+                                    ui,
+                                    policy.raw_mode == RawWriteMode::ExifToolEmbedded,
+                                    txt.t("Внутрь RAW", "Embed RAW"),
+                                    pal,
+                                )
+                                .clicked()
+                                {
+                                    policy.raw_mode = RawWriteMode::ExifToolEmbedded;
+                                }
+                            });
                         });
                     });
                 });
@@ -865,4 +984,154 @@ fn read_os_clipboard() -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
+}
+
+fn canonical_tag_key(tag: &str) -> String {
+    let lower = tag.trim().to_ascii_lowercase();
+    lower.rsplit(':').next().unwrap_or(&lower).to_string()
+}
+
+fn is_editable_tag(tag: &str) -> bool {
+    matches!(
+        canonical_tag_key(tag).as_str(),
+        "gpslatitude"
+            | "gpslongitude"
+            | "gpsaltitude"
+            | "gpsimgdirection"
+            | "gpsimgdirectionref"
+            | "sublocation"
+            | "location"
+            | "city"
+            | "state"
+            | "province-state"
+            | "country"
+            | "country-primarylocationname"
+            | "countrycode"
+            | "country-primarylocationcode"
+            | "title"
+            | "objectname"
+            | "caption"
+            | "caption-abstract"
+            | "description"
+            | "imagedescription"
+            | "keywords"
+            | "subject"
+            | "rating"
+            | "foreignkeys"
+            | "offsettimeoriginal"
+            | "offsettime"
+            | "tzoffset"
+    )
+}
+
+fn parse_flexible_num(raw: &str) -> Option<f64> {
+    let first = raw.split_whitespace().next()?;
+    if let Some((a, b)) = first.split_once('/') {
+        let num = a.trim().parse::<f64>().ok()?;
+        let den = b.trim().parse::<f64>().ok()?;
+        if den.abs() > 1e-12 {
+            return Some(num / den);
+        }
+    }
+    first.parse::<f64>().ok()
+}
+
+fn build_patch_for_tag(tag: &str, raw_value: &str) -> Option<MetadataPatch> {
+    let trimmed = raw_value.trim();
+    let to_str_patch = |s: &str| {
+        if s.is_empty() {
+            FieldPatch::Clear
+        } else {
+            FieldPatch::Set(s.to_string())
+        }
+    };
+    let mut p = MetadataPatch::default();
+    match canonical_tag_key(tag).as_str() {
+        "gpslatitude" => {
+            if trimmed.is_empty() {
+                p.lat = FieldPatch::Clear;
+            } else {
+                let v = parse_flexible_num(trimmed)?;
+                if !(-90.0..=90.0).contains(&v) {
+                    return None;
+                }
+                p.lat = FieldPatch::Set(v);
+            }
+        }
+        "gpslongitude" => {
+            if trimmed.is_empty() {
+                p.lon = FieldPatch::Clear;
+            } else {
+                let v = parse_flexible_num(trimmed)?;
+                if !(-180.0..=180.0).contains(&v) {
+                    return None;
+                }
+                p.lon = FieldPatch::Set(v);
+            }
+        }
+        "gpsaltitude" => {
+            if trimmed.is_empty() {
+                p.altitude_m = FieldPatch::Clear;
+            } else {
+                p.altitude_m = FieldPatch::Set(parse_flexible_num(trimmed)?);
+            }
+        }
+        "gpsimgdirection" => {
+            if trimmed.is_empty() {
+                p.heading_deg = FieldPatch::Clear;
+            } else {
+                p.heading_deg = FieldPatch::Set(parse_flexible_num(trimmed)?.rem_euclid(360.0));
+            }
+        }
+        "gpsimgdirectionref" => {
+            let up = trimmed.to_ascii_uppercase();
+            if up.starts_with('M') {
+                p.heading_ref = FieldPatch::Set(HeadingRef::MagneticNorth);
+            } else if up.starts_with('T') {
+                p.heading_ref = FieldPatch::Set(HeadingRef::TrueNorth);
+            } else {
+                return None;
+            }
+        }
+        "sublocation" | "location" => p.sublocation = to_str_patch(trimmed),
+        "city" => p.city = to_str_patch(trimmed),
+        "state" | "province-state" => p.state = to_str_patch(trimmed),
+        "country" | "country-primarylocationname" => p.country = to_str_patch(trimmed),
+        "countrycode" | "country-primarylocationcode" => p.country_code = to_str_patch(trimmed),
+        "title" | "objectname" => p.title = to_str_patch(trimmed),
+        "caption" | "caption-abstract" | "description" | "imagedescription" => {
+            p.caption = to_str_patch(trimmed);
+        }
+        "keywords" | "subject" => {
+            p.keywords_replace = Some(
+                trimmed
+                    .split(',')
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+            );
+        }
+        "foreignkeys" => {
+            p.foreign_keys_replace = Some(
+                trimmed
+                    .split(',')
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+            );
+        }
+        "rating" => {
+            let r = trimmed.parse::<i8>().ok()?.clamp(0, 5);
+            p.rating = if r == 0 {
+                FieldPatch::Clear
+            } else {
+                FieldPatch::Set(r)
+            };
+        }
+        "offsettimeoriginal" | "offsettime" | "tzoffset" => {
+            p.tz_offset = to_str_patch(trimmed);
+        }
+        _ => return None,
+    }
+    Some(p)
 }

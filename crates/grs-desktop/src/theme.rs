@@ -24,6 +24,8 @@ impl ThemeKind {
     }
 }
 
+/// Calm Graphite neutral palette following `unslop` (Damir Sokolovsky, CC BY 4.0):
+/// quiet chrome surfaces, 8% hairlines, deliberate neutral CTA, and one restrained optical accent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
     pub dark: bool,
@@ -37,6 +39,8 @@ pub struct Palette {
     pub muted: Color32,
     pub primary: Color32,
     pub on_primary: Color32,
+    pub cta_bg: Color32,
+    pub cta_fg: Color32,
     pub tagged: Color32,
     pub dirty: Color32,
     pub danger: Color32,
@@ -65,12 +69,12 @@ impl Default for CustomThemeSeeds {
     fn default() -> Self {
         Self {
             dark: true,
-            background: [0x11, 0x11, 0x13],
-            surface: [0x18, 0x18, 0x1B],
-            foreground: [0xF4, 0xF4, 0xF5],
-            primary: [0x0E, 0xA5, 0xE9],
-            accent: [0x10, 0xB9, 0x81],
-            border: [0x32, 0x32, 0x38],
+            background: [0x14, 0x14, 0x15],
+            surface: [0x0F, 0x0F, 0x10],
+            foreground: [0xED, 0xED, 0xED],
+            primary: [0x4F, 0x86, 0xC6],
+            accent: [0x4C, 0xC3, 0x8A],
+            border: [0x2E, 0x2E, 0x32],
         }
     }
 }
@@ -79,54 +83,58 @@ impl Palette {
     pub fn darkroom() -> Self {
         Self {
             dark: true,
-            bg: Color32::from_rgb(0x11, 0x11, 0x13),
-            surface: Color32::from_rgb(0x18, 0x18, 0x1B),
-            card: Color32::from_rgb(0x20, 0x20, 0x25),
-            card_hover: Color32::from_rgb(0x2A, 0x2A, 0x31),
-            border: Color32::from_rgb(0x32, 0x32, 0x3A),
-            subtle_border: Color32::from_rgb(0x26, 0x26, 0x2C),
-            fg: Color32::from_rgb(0xF4, 0xF4, 0xF5),
-            muted: Color32::from_rgb(0xA1, 0xA1, 0xAA),
-            primary: Color32::from_rgb(0x0E, 0xA5, 0xE9),
-            on_primary: Color32::from_rgb(0x09, 0x09, 0x0B),
-            tagged: Color32::from_rgb(0x10, 0xB9, 0x81),
-            dirty: Color32::from_rgb(0xF5, 0x9E, 0x0B),
-            danger: Color32::from_rgb(0xEF, 0x44, 0x44),
-            pill_bg: Color32::from_rgb(0x22, 0x22, 0x28),
-            pill_active_bg: Color32::from_rgb(0x14, 0x2D, 0x3D),
-            overlay_bg: Color32::from_rgba_unmultiplied(0x14, 0x14, 0x17, 232),
-            overlay_fg: Color32::from_rgb(0xF4, 0xF4, 0xF5),
-            overlay_border: Color32::from_rgb(0x3F, 0x3F, 0x48),
-            gps_row_bg: Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 28),
-            dirty_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 32),
-            warn_row_bg: Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 32),
+            bg: Color32::from_rgb(0x14, 0x14, 0x15),
+            surface: Color32::from_rgb(0x0F, 0x0F, 0x10),
+            card: Color32::from_rgb(0x19, 0x19, 0x1B),
+            card_hover: Color32::from_rgb(0x23, 0x23, 0x26),
+            border: Color32::from_rgb(0x2E, 0x2E, 0x32),
+            subtle_border: Color32::from_rgb(0x22, 0x22, 0x25),
+            fg: Color32::from_rgb(0xED, 0xED, 0xED),
+            muted: Color32::from_rgb(0x8E, 0x8E, 0x94),
+            primary: Color32::from_rgb(0x4F, 0x86, 0xC6),
+            on_primary: Color32::from_rgb(0x0F, 0x0F, 0x10),
+            cta_bg: Color32::from_rgb(0xED, 0xED, 0xED),
+            cta_fg: Color32::from_rgb(0x0F, 0x0F, 0x10),
+            tagged: Color32::from_rgb(0x4C, 0xC3, 0x8A),
+            dirty: Color32::from_rgb(0xE0, 0x9F, 0x3E),
+            danger: Color32::from_rgb(0xE5, 0x48, 0x4D),
+            pill_bg: Color32::from_rgb(0x19, 0x19, 0x1B),
+            pill_active_bg: Color32::from_rgb(0x28, 0x28, 0x2C),
+            overlay_bg: Color32::from_rgba_unmultiplied(0x14, 0x14, 0x16, 236),
+            overlay_fg: Color32::from_rgb(0xED, 0xED, 0xED),
+            overlay_border: Color32::from_rgb(0x34, 0x34, 0x39),
+            gps_row_bg: Color32::from_rgba_unmultiplied(0x4C, 0xC3, 0x8A, 22),
+            dirty_row_bg: Color32::from_rgba_unmultiplied(0xE0, 0x9F, 0x3E, 26),
+            warn_row_bg: Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 26),
         }
     }
 
     pub fn daylight() -> Self {
         Self {
             dark: false,
-            bg: Color32::from_rgb(0xF1, 0xF5, 0xF9),
+            bg: Color32::from_rgb(0xF6, 0xF6, 0xF7),
             surface: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-            card: Color32::from_rgb(0xF8, 0xFA, 0xFC),
-            card_hover: Color32::from_rgb(0xE2, 0xE8, 0xF0),
-            border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-            subtle_border: Color32::from_rgb(0xE2, 0xE8, 0xF0),
-            fg: Color32::from_rgb(0x0F, 0x17, 0x2A),
-            muted: Color32::from_rgb(0x47, 0x55, 0x69),
-            primary: Color32::from_rgb(0x03, 0x69, 0xA1),
+            card: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            card_hover: Color32::from_rgb(0xF1, 0xF1, 0xF3),
+            border: Color32::from_rgb(0xE2, 0xE2, 0xE5),
+            subtle_border: Color32::from_rgb(0xEC, 0xEC, 0xEF),
+            fg: Color32::from_rgb(0x17, 0x17, 0x17),
+            muted: Color32::from_rgb(0x52, 0x52, 0x58),
+            primary: Color32::from_rgb(0x1E, 0x56, 0xA0),
             on_primary: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-            tagged: Color32::from_rgb(0x04, 0x78, 0x57),
-            dirty: Color32::from_rgb(0xB4, 0x53, 0x09),
+            cta_bg: Color32::from_rgb(0x17, 0x17, 0x17),
+            cta_fg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            tagged: Color32::from_rgb(0x15, 0x7A, 0x46),
+            dirty: Color32::from_rgb(0xB4, 0x69, 0x0E),
             danger: Color32::from_rgb(0xDC, 0x26, 0x26),
-            pill_bg: Color32::from_rgb(0xF1, 0xF5, 0xF9),
-            pill_active_bg: Color32::from_rgb(0xE0, 0xF2, 0xFE),
-            overlay_bg: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 236),
-            overlay_fg: Color32::from_rgb(0x0F, 0x17, 0x2A),
-            overlay_border: Color32::from_rgb(0xCB, 0xD5, 0xE1),
-            gps_row_bg: Color32::from_rgba_unmultiplied(0x04, 0x78, 0x57, 22),
-            dirty_row_bg: Color32::from_rgba_unmultiplied(0xD9, 0x77, 0x06, 26),
-            warn_row_bg: Color32::from_rgba_unmultiplied(0xDC, 0x26, 0x26, 24),
+            pill_bg: Color32::from_rgb(0xF2, 0xF2, 0xF4),
+            pill_active_bg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+            overlay_bg: Color32::from_rgba_unmultiplied(0xFF, 0xFF, 0xFF, 240),
+            overlay_fg: Color32::from_rgb(0x17, 0x17, 0x17),
+            overlay_border: Color32::from_rgb(0xDC, 0xDC, 0xE0),
+            gps_row_bg: Color32::from_rgba_unmultiplied(0x15, 0x7A, 0x46, 16),
+            dirty_row_bg: Color32::from_rgba_unmultiplied(0xB4, 0x69, 0x0E, 20),
+            warn_row_bg: Color32::from_rgba_unmultiplied(0xDC, 0x26, 0x26, 18),
         }
     }
 
@@ -134,26 +142,28 @@ impl Palette {
         Self {
             dark: true,
             bg: Color32::from_rgb(0x00, 0x00, 0x00),
-            surface: Color32::from_rgb(0x0B, 0x0B, 0x0D),
-            card: Color32::from_rgb(0x14, 0x14, 0x18),
-            card_hover: Color32::from_rgb(0x1F, 0x1F, 0x25),
-            border: Color32::from_rgb(0x36, 0x36, 0x3E),
-            subtle_border: Color32::from_rgb(0x22, 0x22, 0x28),
-            fg: Color32::from_rgb(0xFA, 0xFA, 0xFA),
-            muted: Color32::from_rgb(0xA1, 0xA1, 0xAA),
-            primary: Color32::from_rgb(0x38, 0xBD, 0xF8),
+            surface: Color32::from_rgb(0x0A, 0x0A, 0x0B),
+            card: Color32::from_rgb(0x12, 0x12, 0x14),
+            card_hover: Color32::from_rgb(0x1D, 0x1D, 0x20),
+            border: Color32::from_rgb(0x2B, 0x2B, 0x30),
+            subtle_border: Color32::from_rgb(0x1C, 0x1C, 0x1F),
+            fg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
+            muted: Color32::from_rgb(0x8E, 0x8E, 0x94),
+            primary: Color32::from_rgb(0x5A, 0x94, 0xD6),
             on_primary: Color32::from_rgb(0x00, 0x00, 0x00),
-            tagged: Color32::from_rgb(0x10, 0xB9, 0x81),
-            dirty: Color32::from_rgb(0xF5, 0x9E, 0x0B),
-            danger: Color32::from_rgb(0xF8, 0x71, 0x71),
-            pill_bg: Color32::from_rgb(0x16, 0x16, 0x1C),
-            pill_active_bg: Color32::from_rgb(0x0C, 0x2A, 0x3B),
-            overlay_bg: Color32::from_rgba_unmultiplied(0x0B, 0x0B, 0x0D, 236),
-            overlay_fg: Color32::from_rgb(0xFA, 0xFA, 0xFA),
-            overlay_border: Color32::from_rgb(0x3F, 0x3F, 0x48),
-            gps_row_bg: Color32::from_rgba_unmultiplied(0x10, 0xB9, 0x81, 30),
-            dirty_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 34),
-            warn_row_bg: Color32::from_rgba_unmultiplied(0xF8, 0x71, 0x71, 34),
+            cta_bg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
+            cta_fg: Color32::from_rgb(0x00, 0x00, 0x00),
+            tagged: Color32::from_rgb(0x4C, 0xC3, 0x8A),
+            dirty: Color32::from_rgb(0xE0, 0x9F, 0x3E),
+            danger: Color32::from_rgb(0xE5, 0x48, 0x4D),
+            pill_bg: Color32::from_rgb(0x12, 0x12, 0x14),
+            pill_active_bg: Color32::from_rgb(0x23, 0x23, 0x27),
+            overlay_bg: Color32::from_rgba_unmultiplied(0x0A, 0x0A, 0x0B, 240),
+            overlay_fg: Color32::from_rgb(0xF2, 0xF2, 0xF2),
+            overlay_border: Color32::from_rgb(0x34, 0x34, 0x3A),
+            gps_row_bg: Color32::from_rgba_unmultiplied(0x4C, 0xC3, 0x8A, 24),
+            dirty_row_bg: Color32::from_rgba_unmultiplied(0xE0, 0x9F, 0x3E, 28),
+            warn_row_bg: Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 28),
         }
     }
 
@@ -174,26 +184,26 @@ impl Palette {
             Color32::from_rgb(
                 s.surface[0].saturating_add(10),
                 s.surface[1].saturating_add(10),
-                s.surface[2].saturating_add(12),
+                s.surface[2].saturating_add(11),
             )
         } else {
             Color32::from_rgb(
-                s.surface[0].saturating_sub(10),
-                s.surface[1].saturating_sub(10),
-                s.surface[2].saturating_sub(8),
+                s.surface[0].saturating_sub(6),
+                s.surface[1].saturating_sub(6),
+                s.surface[2].saturating_sub(6),
             )
         };
         let card_hover = if s.dark {
             Color32::from_rgb(
                 s.surface[0].saturating_add(20),
                 s.surface[1].saturating_add(20),
-                s.surface[2].saturating_add(24),
+                s.surface[2].saturating_add(22),
             )
         } else {
             Color32::from_rgb(
-                s.surface[0].saturating_sub(22),
-                s.surface[1].saturating_sub(20),
-                s.surface[2].saturating_sub(16),
+                s.surface[0].saturating_sub(14),
+                s.surface[1].saturating_sub(14),
+                s.surface[2].saturating_sub(12),
             )
         };
         let subtle_border = if s.dark {
@@ -204,21 +214,16 @@ impl Palette {
             )
         } else {
             Color32::from_rgb(
-                s.border[0].saturating_add(18),
-                s.border[1].saturating_add(18),
-                s.border[2].saturating_add(18),
+                s.border[0].saturating_add(12),
+                s.border[1].saturating_add(12),
+                s.border[2].saturating_add(12),
             )
         };
         let muted = if s.dark {
-            Color32::from_rgb(0xA1, 0xA1, 0xAA)
+            Color32::from_rgb(0x8E, 0x8E, 0x94)
         } else {
-            Color32::from_rgb(0x47, 0x55, 0x69)
+            Color32::from_rgb(0x66, 0x66, 0x6B)
         };
-        let pill_active_bg = Color32::from_rgb(
-            ((surface.r() as u16 * 3 + primary.r() as u16) / 4) as u8,
-            ((surface.g() as u16 * 3 + primary.g() as u16) / 4) as u8,
-            ((surface.b() as u16 * 3 + primary.b() as u16) / 4) as u8,
-        );
         Self {
             dark: s.dark,
             bg,
@@ -231,25 +236,27 @@ impl Palette {
             muted,
             primary,
             on_primary,
+            cta_bg: fg,
+            cta_fg: surface,
             tagged: accent,
             dirty: if s.dark {
-                Color32::from_rgb(0xF5, 0x9E, 0x0B)
+                Color32::from_rgb(0xE0, 0x9F, 0x3E)
             } else {
-                Color32::from_rgb(0xB4, 0x53, 0x09)
+                Color32::from_rgb(0xB4, 0x69, 0x0E)
             },
             danger: if s.dark {
-                Color32::from_rgb(0xEF, 0x44, 0x44)
+                Color32::from_rgb(0xE5, 0x48, 0x4D)
             } else {
                 Color32::from_rgb(0xDC, 0x26, 0x26)
             },
             pill_bg: card,
-            pill_active_bg,
-            overlay_bg: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 234),
+            pill_active_bg: if s.dark { card_hover } else { surface },
+            overlay_bg: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 238),
             overlay_fg: fg,
             overlay_border: border,
-            gps_row_bg: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 26),
-            dirty_row_bg: Color32::from_rgba_unmultiplied(0xF5, 0x9E, 0x0B, 28),
-            warn_row_bg: Color32::from_rgba_unmultiplied(0xEF, 0x44, 0x44, 28),
+            gps_row_bg: Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 22),
+            dirty_row_bg: Color32::from_rgba_unmultiplied(0xE0, 0x9F, 0x3E, 24),
+            warn_row_bg: Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 24),
         }
     }
 
@@ -274,7 +281,7 @@ impl Palette {
         visuals.faint_bg_color = self.card;
         visuals.override_text_color = Some(self.fg);
         visuals.window_stroke = Stroke::new(1.0, self.border);
-        visuals.window_corner_radius = CornerRadius::same(8);
+        visuals.window_corner_radius = CornerRadius::same(10);
         visuals.selection.bg_fill = self.primary;
         visuals.selection.stroke = Stroke::new(1.0, self.on_primary);
 
@@ -292,14 +299,14 @@ impl Palette {
 
         visuals.widgets.hovered.bg_fill = self.card_hover;
         visuals.widgets.hovered.weak_bg_fill = self.card_hover;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, self.primary);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, self.border);
         visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, self.fg);
         visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
 
-        visuals.widgets.active.bg_fill = self.primary;
-        visuals.widgets.active.weak_bg_fill = self.primary;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0, self.primary);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.0, self.on_primary);
+        visuals.widgets.active.bg_fill = self.card_hover;
+        visuals.widgets.active.weak_bg_fill = self.card_hover;
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0, self.fg);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.0, self.fg);
         visuals.widgets.active.corner_radius = CornerRadius::same(6);
 
         let theme = if self.dark {
@@ -322,37 +329,41 @@ impl Palette {
     }
 }
 
-/// Crisp geometric compass-pin vector brand mark (zero emoji, theme-aware).
-pub fn paint_brand_mark(painter: &Painter, center: Pos2, radius: f32, primary: Color32, tagged: Color32) {
-    painter.circle_stroke(center, radius, Stroke::new(1.6, primary));
-    // Compass cardinal ticks
-    let tick_in = radius * 0.62;
-    let tick_out = radius + 1.5;
+/// Flat geometric compass-pin mark in quiet primary ink (zero glow, zero gradient).
+pub fn paint_brand_mark(
+    painter: &Painter,
+    center: Pos2,
+    radius: f32,
+    ink: Color32,
+    accent: Color32,
+) {
+    painter.circle_stroke(center, radius, Stroke::new(1.5, ink));
+    let tick_in = radius * 0.65;
+    let tick_out = radius + 1.2;
     for (dx, dy) in [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)] {
         painter.line_segment(
             [
                 center + Vec2::new(dx * tick_in, dy * tick_in),
                 center + Vec2::new(dx * tick_out, dy * tick_out),
             ],
-            Stroke::new(1.3, primary),
+            Stroke::new(1.2, ink),
         );
     }
-    // Inner diamond needle + emerald center core
-    let needle = radius * 0.56;
+    let needle = radius * 0.54;
     painter.add(egui::Shape::convex_polygon(
         vec![
             center + Vec2::new(0.0, -needle),
-            center + Vec2::new(needle * 0.42, 0.0),
+            center + Vec2::new(needle * 0.40, 0.0),
             center + Vec2::new(0.0, needle),
-            center + Vec2::new(-needle * 0.42, 0.0),
+            center + Vec2::new(-needle * 0.40, 0.0),
         ],
-        Color32::from_rgba_unmultiplied(primary.r(), primary.g(), primary.b(), 64),
-        Stroke::new(1.2, primary),
+        Color32::TRANSPARENT,
+        Stroke::new(1.2, ink),
     ));
-    painter.circle_filled(center, (radius * 0.22).max(2.0), tagged);
+    painter.circle_filled(center, (radius * 0.22).max(2.0), accent);
 }
 
-/// Clean segmented toggle pill with stable bounds and pointer cursor (zero layout shift).
+/// Quiet neutral segmented toggle (raised surface + hairline border, zero neon outline).
 pub fn segmented_button(ui: &mut Ui, active: bool, label: &str, pal: &Palette) -> Response {
     let fill = if active {
         pal.pill_active_bg
@@ -360,20 +371,17 @@ pub fn segmented_button(ui: &mut Ui, active: bool, label: &str, pal: &Palette) -
         Color32::TRANSPARENT
     };
     let stroke = if active {
-        Stroke::new(1.0, pal.primary)
+        Stroke::new(1.0, pal.border)
     } else {
         Stroke::new(1.0, Color32::TRANSPARENT)
     };
-    let text_col = if active {
-        if pal.dark {
-            pal.fg
-        } else {
-            pal.primary
-        }
+    let text_col = if active { pal.fg } else { pal.muted };
+    let text = if active {
+        RichText::new(label).size(11.5).strong().color(text_col)
     } else {
-        pal.muted
+        RichText::new(label).size(11.5).color(text_col)
     };
-    let btn = egui::Button::new(RichText::new(label).size(11.5).strong().color(text_col))
+    let btn = egui::Button::new(text)
         .fill(fill)
         .stroke(stroke)
         .corner_radius(CornerRadius::same(5))
@@ -381,39 +389,43 @@ pub fn segmented_button(ui: &mut Ui, active: bool, label: &str, pal: &Palette) -
     ui.add(btn).on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Compact pill button for secondary toolbar / filter controls with explicit pointer cursor.
-pub fn pill_button(ui: &mut Ui, active: bool, label: &str, accent: Color32, pal: &Palette) -> Response {
-    let fill = if active {
-        Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), if pal.dark { 42 } else { 30 })
-    } else {
-        pal.card
-    };
+/// Quiet toggle button with subtle indicator dot when active (no shouty colored boxes).
+pub fn pill_button(
+    ui: &mut Ui,
+    active: bool,
+    label: &str,
+    accent: Color32,
+    pal: &Palette,
+) -> Response {
+    let fill = if active { pal.pill_active_bg } else { pal.card };
     let stroke = if active {
-        Stroke::new(1.0, accent)
+        Stroke::new(1.0, if pal.dark { accent } else { pal.border })
     } else {
         Stroke::new(1.0, pal.border)
     };
-    let text_col = if active {
-        if pal.dark { pal.fg } else { accent }
+    let text_col = if active { pal.fg } else { pal.muted };
+    let text = if active {
+        RichText::new(label).size(11.5).strong().color(text_col)
     } else {
-        pal.fg
+        RichText::new(label).size(11.5).color(text_col)
     };
-    let btn = egui::Button::new(RichText::new(label).size(11.5).color(text_col))
+    let btn = egui::Button::new(text)
         .fill(fill)
         .stroke(stroke)
         .corner_radius(CornerRadius::same(6))
         .min_size(Vec2::new(0.0, 26.0));
-    ui.add(btn).on_hover_cursor(CursorIcon::PointingHand)
+    let resp = ui.add(btn).on_hover_cursor(CursorIcon::PointingHand);
+    if active {
+        // Subtle 4px optical status dot inside left edge on light/dark themes
+        let dot_pos = Pos2::new(resp.rect.min.x + 6.0, resp.rect.min.y + 6.0);
+        ui.painter().circle_filled(dot_pos, 2.2, accent);
+    }
+    resp
 }
 
-/// Consistent section micro-heading for sidebar and inspector groups.
+/// Sentence-case section heading (per `unslop`: no uppercase tracked labels).
 pub fn section_heading(ui: &mut Ui, title: &str, pal: &Palette) {
-    ui.label(
-        RichText::new(title.to_uppercase())
-            .size(10.0)
-            .strong()
-            .color(pal.muted),
-    );
+    ui.label(RichText::new(title).size(11.5).strong().color(pal.muted));
 }
 
 /// Painted crisp vector icon button for the top toolbar (sidebar / undo / redo).
@@ -438,17 +450,13 @@ pub fn icon_toolbar_button(
     } else {
         pal.card
     };
-    let stroke = if active || hovered {
-        Stroke::new(1.0, pal.primary)
-    } else {
-        Stroke::new(1.0, pal.border)
-    };
+    let stroke = Stroke::new(1.0, pal.border);
     let icon_col = if !enabled {
-        Color32::from_rgba_unmultiplied(pal.muted.r(), pal.muted.g(), pal.muted.b(), 155)
+        Color32::from_rgba_unmultiplied(pal.muted.r(), pal.muted.g(), pal.muted.b(), 145)
     } else if active {
-        pal.primary
-    } else {
         pal.fg
+    } else {
+        pal.muted
     };
     ui.painter().rect(
         rect,
@@ -467,35 +475,112 @@ pub fn icon_toolbar_button(
 }
 
 pub fn draw_sidebar_glyph(painter: &Painter, r: Rect, col: Color32) {
-    painter.rect_stroke(r, CornerRadius::same(2), Stroke::new(1.3, col), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        r,
+        CornerRadius::same(2),
+        Stroke::new(1.3, col),
+        egui::StrokeKind::Inside,
+    );
     let x = r.min.x + r.width() * 0.36;
-    painter.line_segment([Pos2::new(x, r.min.y + 1.0), Pos2::new(x, r.max.y - 1.0)], Stroke::new(1.3, col));
+    painter.line_segment(
+        [Pos2::new(x, r.min.y + 1.0), Pos2::new(x, r.max.y - 1.0)],
+        Stroke::new(1.3, col),
+    );
 }
 
 pub fn draw_plus_glyph(painter: &Painter, r: Rect, col: Color32) {
     let c = r.center();
     let arm = (r.width().min(r.height()) * 0.38).max(4.0);
-    painter.line_segment([Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)], Stroke::new(1.6, col));
-    painter.line_segment([Pos2::new(c.x, c.y - arm), Pos2::new(c.x, c.y + arm)], Stroke::new(1.6, col));
+    painter.line_segment(
+        [Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)],
+        Stroke::new(1.5, col),
+    );
+    painter.line_segment(
+        [Pos2::new(c.x, c.y - arm), Pos2::new(c.x, c.y + arm)],
+        Stroke::new(1.5, col),
+    );
 }
 
 pub fn draw_minus_glyph(painter: &Painter, r: Rect, col: Color32) {
     let c = r.center();
     let arm = (r.width().min(r.height()) * 0.38).max(4.0);
-    painter.line_segment([Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)], Stroke::new(1.6, col));
+    painter.line_segment(
+        [Pos2::new(c.x - arm, c.y), Pos2::new(c.x + arm, c.y)],
+        Stroke::new(1.5, col),
+    );
 }
 
 pub fn draw_close_glyph(painter: &Painter, r: Rect, col: Color32) {
     let c = r.center();
     let arm = (r.width().min(r.height()) * 0.32).max(3.5);
     painter.line_segment(
-        [Pos2::new(c.x - arm, c.y - arm), Pos2::new(c.x + arm, c.y + arm)],
+        [
+            Pos2::new(c.x - arm, c.y - arm),
+            Pos2::new(c.x + arm, c.y + arm),
+        ],
         Stroke::new(1.4, col),
     );
     painter.line_segment(
-        [Pos2::new(c.x + arm, c.y - arm), Pos2::new(c.x - arm, c.y + arm)],
+        [
+            Pos2::new(c.x + arm, c.y - arm),
+            Pos2::new(c.x - arm, c.y + arm),
+        ],
         Stroke::new(1.4, col),
     );
+}
+
+pub fn draw_chevron_down_glyph(painter: &Painter, center: Pos2, col: Color32) {
+    let left = Pos2::new(center.x - 3.2, center.y - 1.5);
+    let mid = Pos2::new(center.x, center.y + 1.8);
+    let right = Pos2::new(center.x + 3.2, center.y - 1.5);
+    painter.line_segment([left, mid], Stroke::new(1.3, col));
+    painter.line_segment([mid, right], Stroke::new(1.3, col));
+}
+
+pub fn draw_check_glyph(painter: &Painter, center: Pos2, col: Color32) {
+    let p1 = Pos2::new(center.x - 3.5, center.y + 0.2);
+    let p2 = Pos2::new(center.x - 1.0, center.y + 2.8);
+    let p3 = Pos2::new(center.x + 3.8, center.y - 2.6);
+    painter.line_segment([p1, p2], Stroke::new(1.5, col));
+    painter.line_segment([p2, p3], Stroke::new(1.5, col));
+}
+
+/// Clean button with painted vector down-chevron (zero missing-glyph Unicode `▾`).
+pub fn dropdown_button(ui: &mut Ui, enabled: bool, label: &str, pal: &Palette) -> Response {
+    let font = FontId::proportional(12.0);
+    let text_col = if enabled { pal.fg } else { pal.muted };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, text_col);
+    let w = (galley.size().x + 28.0).ceil();
+    let (rect, resp) = ui.allocate_exact_size(
+        Vec2::new(w, 26.0),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
+    let hovered = enabled && resp.hovered();
+    let fill = if hovered { pal.card_hover } else { pal.card };
+    ui.painter().rect(
+        rect,
+        CornerRadius::same(6),
+        fill,
+        Stroke::new(1.0, pal.border),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        Pos2::new(rect.min.x + 9.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        text_col,
+    );
+    draw_chevron_down_glyph(
+        ui.painter(),
+        Pos2::new(rect.max.x - 10.5, rect.center().y + 0.5),
+        if enabled { pal.muted } else { pal.border },
+    );
+    if enabled {
+        resp.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        resp
+    }
 }
 
 pub fn small_icon_button(
@@ -508,11 +593,7 @@ pub fn small_icon_button(
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hovered = resp.hovered();
     let fill = if hovered { pal.card_hover } else { pal.card };
-    let stroke = if hovered {
-        Stroke::new(1.0, pal.primary)
-    } else {
-        Stroke::new(1.0, pal.border)
-    };
+    let stroke = Stroke::new(1.0, pal.border);
     ui.painter().rect(
         rect,
         CornerRadius::same(5),
@@ -528,23 +609,77 @@ pub fn small_icon_button(
 pub fn draw_undo_glyph(painter: &Painter, r: Rect, col: Color32) {
     let mid_y = r.center().y;
     let tip = Pos2::new(r.min.x + 1.5, mid_y - 1.5);
-    painter.line_segment([tip, Pos2::new(tip.x + 4.0, tip.y - 3.5)], Stroke::new(1.5, col));
-    painter.line_segment([tip, Pos2::new(tip.x + 4.0, tip.y + 3.5)], Stroke::new(1.5, col));
-    painter.line_segment([tip, Pos2::new(r.max.x - 3.0, mid_y - 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.max.x - 3.0, mid_y - 1.5), Pos2::new(r.max.x - 1.0, mid_y + 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.max.x - 1.0, mid_y + 1.5), Pos2::new(r.max.x - 4.0, r.max.y - 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.max.x - 4.0, r.max.y - 1.5), Pos2::new(r.min.x + 4.5, r.max.y - 1.5)], Stroke::new(1.5, col));
+    painter.line_segment(
+        [tip, Pos2::new(tip.x + 4.0, tip.y - 3.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [tip, Pos2::new(tip.x + 4.0, tip.y + 3.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [tip, Pos2::new(r.max.x - 3.0, mid_y - 1.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.max.x - 3.0, mid_y - 1.5),
+            Pos2::new(r.max.x - 1.0, mid_y + 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.max.x - 1.0, mid_y + 1.5),
+            Pos2::new(r.max.x - 4.0, r.max.y - 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.max.x - 4.0, r.max.y - 1.5),
+            Pos2::new(r.min.x + 4.5, r.max.y - 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
 }
 
 pub fn draw_redo_glyph(painter: &Painter, r: Rect, col: Color32) {
     let mid_y = r.center().y;
     let tip = Pos2::new(r.max.x - 1.5, mid_y - 1.5);
-    painter.line_segment([tip, Pos2::new(tip.x - 4.0, tip.y - 3.5)], Stroke::new(1.5, col));
-    painter.line_segment([tip, Pos2::new(tip.x - 4.0, tip.y + 3.5)], Stroke::new(1.5, col));
-    painter.line_segment([tip, Pos2::new(r.min.x + 3.0, mid_y - 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.min.x + 3.0, mid_y - 1.5), Pos2::new(r.min.x + 1.0, mid_y + 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.min.x + 1.0, mid_y + 1.5), Pos2::new(r.min.x + 4.0, r.max.y - 1.5)], Stroke::new(1.5, col));
-    painter.line_segment([Pos2::new(r.min.x + 4.0, r.max.y - 1.5), Pos2::new(r.max.x - 4.5, r.max.y - 1.5)], Stroke::new(1.5, col));
+    painter.line_segment(
+        [tip, Pos2::new(tip.x - 4.0, tip.y - 3.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [tip, Pos2::new(tip.x - 4.0, tip.y + 3.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [tip, Pos2::new(r.min.x + 3.0, mid_y - 1.5)],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.min.x + 3.0, mid_y - 1.5),
+            Pos2::new(r.min.x + 1.0, mid_y + 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.min.x + 1.0, mid_y + 1.5),
+            Pos2::new(r.min.x + 4.0, r.max.y - 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
+    painter.line_segment(
+        [
+            Pos2::new(r.min.x + 4.0, r.max.y - 1.5),
+            Pos2::new(r.max.x - 4.5, r.max.y - 1.5),
+        ],
+        Stroke::new(1.4, col),
+    );
 }
 
 pub fn draw_star_glyph(painter: &Painter, center: Pos2, radius: f32, filled: bool, col: Color32) {
@@ -555,7 +690,6 @@ pub fn draw_star_glyph(painter: &Painter, center: Pos2, radius: f32, filled: boo
         pts.push(center + Vec2::new(angle.cos() * r, angle.sin() * r));
     }
     if filled {
-        // Fan triangulation from center for crisp concave star fill
         for i in 0..10 {
             let next = (i + 1) % 10;
             painter.add(egui::Shape::convex_polygon(
@@ -571,7 +705,7 @@ pub fn draw_star_glyph(painter: &Painter, center: Pos2, radius: f32, filled: boo
     }
 }
 
-/// Reusable subtle segmented container strip.
+/// Reusable quiet segmented container track (7px outer, 2px pad, 5px inner).
 pub fn segmented_frame(pal: &Palette) -> egui::Frame {
     egui::Frame::NONE
         .fill(pal.pill_bg)
@@ -580,19 +714,17 @@ pub fn segmented_frame(pal: &Palette) -> egui::Frame {
         .inner_margin(egui::Margin::same(2))
 }
 
-/// Small format badge helper for consistent color coding across Grid, Table, and Inspector.
-pub fn format_badge_colors(is_video: bool, is_raw: bool, is_png: bool, pal: &Palette) -> (Color32, Color32) {
-    if is_video {
-        (Color32::from_rgba_unmultiplied(14, 165, 233, 220), Color32::WHITE)
-    } else if is_raw {
-        (Color32::from_rgba_unmultiplied(180, 83, 9, 220), Color32::WHITE)
-    } else if is_png {
-        (Color32::from_rgba_unmultiplied(16, 185, 129, 210), Color32::WHITE)
-    } else if pal.dark {
-        (Color32::from_rgba_unmultiplied(32, 32, 38, 220), Color32::from_rgb(235, 235, 240))
-    } else {
-        (Color32::from_rgba_unmultiplied(15, 23, 42, 200), Color32::WHITE)
-    }
+/// Quiet neutral format badge so photographs carry the color, never neon pills.
+pub fn format_badge_colors(
+    _is_video: bool,
+    _is_raw: bool,
+    _is_png: bool,
+    _pal: &Palette,
+) -> (Color32, Color32) {
+    (
+        Color32::from_rgba_unmultiplied(15, 15, 16, 208),
+        Color32::from_rgb(237, 237, 237),
+    )
 }
 
 pub fn draw_badge(painter: &Painter, pos: Pos2, text: &str, bg: Color32, fg: Color32) -> Rect {
@@ -645,6 +777,10 @@ mod tests {
             assert!(
                 contrast_ratio(pal.on_primary, pal.primary) >= 4.5,
                 "on_primary/primary contrast too low"
+            );
+            assert!(
+                contrast_ratio(pal.cta_fg, pal.cta_bg) >= 12.0,
+                "cta contrast too low"
             );
             assert!(
                 contrast_ratio(pal.tagged, pal.surface) >= 4.5,

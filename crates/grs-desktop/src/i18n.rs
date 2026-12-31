@@ -33,15 +33,6 @@ impl Texts {
         self.0.pick(ru, en)
     }
 
-    pub fn open_folder(&self) -> &'static str {
-        self.t("Папка", "Folder")
-    }
-    pub fn select_files(&self) -> &'static str {
-        self.t("Файлы", "Files")
-    }
-    pub fn flat_mode(&self) -> &'static str {
-        self.t("Подпапки", "Subfolders")
-    }
     pub fn filter_all(&self) -> &'static str {
         self.t("Все", "All")
     }
@@ -126,17 +117,23 @@ impl Texts {
     pub fn clear_gps(&self) -> &'static str {
         self.t("Стереть GPS", "Clear GPS")
     }
-    pub fn scrub_all(&self) -> &'static str {
-        self.t("Сброс локации", "Scrub")
-    }
-    pub fn open_osm(&self) -> &'static str {
-        self.t("OSM", "OSM")
-    }
     pub fn tab_all_tags(&self) -> &'static str {
         self.t("Все теги", "All Tags")
     }
     pub fn tab_edit_fields(&self) -> &'static str {
         self.t("Локация и запись", "Location & Edit")
+    }
+    pub fn open_menu(&self) -> &'static str {
+        self.t("Открыть", "Open")
+    }
+    pub fn tools_menu(&self) -> &'static str {
+        self.t("Инструменты", "Tools")
+    }
+    pub fn layout_map_strip(&self) -> &'static str {
+        self.t("Карта + Лента", "Map + Strip")
+    }
+    pub fn layout_grid_split(&self) -> &'static str {
+        self.t("Сетка + Карта", "Grid + Map")
     }
 }
 
@@ -148,9 +145,10 @@ mod tests {
     fn i18n_ru_and_en_are_non_empty_and_distinct() {
         let ru = Texts(Locale::Ru);
         let en = Texts(Locale::En);
-        assert_ne!(ru.open_folder(), en.open_folder());
+        assert_ne!(ru.open_menu(), en.open_menu());
         assert_ne!(ru.save(), en.save());
         assert_ne!(ru.all_pins(), en.all_pins());
+        assert_ne!(ru.layout_map_strip(), en.layout_map_strip());
         assert_ne!(ru.tab_all_tags(), en.tab_all_tags());
         assert_ne!(ru.tab_edit_fields(), en.tab_edit_fields());
         assert_eq!(Locale::from_str_loose("ru-RU"), Locale::Ru);
