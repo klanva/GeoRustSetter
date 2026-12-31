@@ -88,76 +88,71 @@ impl CatalogDb {
         })
     }
 
-    /// Mark the latest active (`undone = 0`) batch as undone and return it so the caller can
-    /// apply each entry's `before` patch.
     pub fn undo_latest(&self) -> Result<Option<UndoBatch>> {
-        let mut conn = self.conn.lock();
-        let tx = conn.transaction()?;
-
-        let row_opt = tx
-            .query_row(
-                "SELECT id, label, created_at, entries_json
-                 FROM undo_batches
-                 WHERE undone = 0
-                 ORDER BY id DESC
-                 LIMIT 1",
-                [],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                    ))
-                },
-            )
-            .optional()?;
-
-        let Some((id, label, created_at, entries_json)) = row_opt else {
-            tx.commit()?;
-            return Ok(None);
-        };
-
-        tx.execute("UPDATE undo_batches SET undone = 1 WHERE id = ?1", params![id])?;
-        tx.commit()?;
-
-        Ok(Some(parse_batch_row(id, label, created_at, entries_json, 1)?))
+        self.next_history_batch(false, true)
     }
 
-    /// Mark the earliest undone (`undone = 1`) batch as active again and return it so the caller
-    /// can re-apply each entry's `after` patch.
     pub fn redo_latest(&self) -> Result<Option<UndoBatch>> {
+        self.next_history_batch(true, true)
+    }
+
+    /// Read the candidate without advancing the history until disk writes succeed.
+    pub fn peek_history(&self, redo: bool) -> Result<Option<UndoBatch>> {
+        self.next_history_batch(redo, false)
+    }
+
+    fn next_history_batch(&self, redo: bool, advance: bool) -> Result<Option<UndoBatch>> {
         let mut conn = self.conn.lock();
         let tx = conn.transaction()?;
-
-        let row_opt = tx
-            .query_row(
-                "SELECT id, label, created_at, entries_json
-                 FROM undo_batches
-                 WHERE undone = 1
-                 ORDER BY id ASC
-                 LIMIT 1",
-                [],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                    ))
-                },
-            )
-            .optional()?;
-
-        let Some((id, label, created_at, entries_json)) = row_opt else {
-            tx.commit()?;
+        let sql = if redo {
+            "SELECT id, label, created_at, entries_json FROM undo_batches WHERE undone = 1 ORDER BY id ASC LIMIT 1"
+        } else {
+            "SELECT id, label, created_at, entries_json FROM undo_batches WHERE undone = 0 ORDER BY id DESC LIMIT 1"
+        };
+        let row = tx.query_row(sql, [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        }).optional()?;
+        let Some((id, label, created_at, entries_json)) = row else {
             return Ok(None);
         };
-
-        tx.execute("UPDATE undo_batches SET undone = 0 WHERE id = ?1", params![id])?;
+        let mut batch = parse_batch_row(id, label, created_at, entries_json, i64::from(redo))?;
+        if advance {
+            batch.undone = !redo;
+            tx.execute("UPDATE undo_batches SET undone = ?1 WHERE id = ?2", params![batch.undone, id])?;
+        }
         tx.commit()?;
+        Ok(Some(batch))
+    }
 
-        Ok(Some(parse_batch_row(id, label, created_at, entries_json, 0)?))
+    /// Split a partially applied batch so a retry only touches the remaining files.
+    pub fn finish_history(&self, batch: &UndoBatch, applied: &[PathBuf]) -> Result<()> {
+        if applied.is_empty() {
+            return Ok(());
+        }
+        let paths: std::collections::HashSet<_> = applied.iter().collect();
+        let (done, pending): (Vec<_>, Vec<_>) = batch.entries.iter()
+            .partition(|entry| paths.contains(&entry.path));
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction()?;
+        let updated = tx.execute(
+            "UPDATE undo_batches SET undone = ?1, entries_json = ?2 WHERE id = ?3 AND undone = ?4",
+            params![!batch.undone, serde_json::to_string(&done)?, batch.id, batch.undone],
+        )?;
+        if updated != 1 {
+            return Err(rusqlite::Error::QueryReturnedNoRows.into());
+        }
+        if !pending.is_empty() {
+            // Keep the remaining part adjacent to the completed part in stack order.
+            let (first, second) = if batch.undone { (done, pending) } else { (pending, done) };
+            tx.execute("UPDATE undo_batches SET id = -id WHERE id > ?1", [batch.id])?;
+            tx.execute("UPDATE undo_batches SET id = 1-id WHERE id < 0", [])?;
+            tx.execute("UPDATE undo_batches SET undone = 0, entries_json = ?1 WHERE id = ?2",
+                params![serde_json::to_string(&first)?, batch.id])?;
+            tx.execute("INSERT INTO undo_batches (id, label, created_at, entries_json, undone) VALUES (?1, ?2, ?3, ?4, 1)",
+                params![batch.id + 1, batch.label, batch.created_at, serde_json::to_string(&second)?])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// List persistent undo/redo batches ordered newest first (`id DESC`).

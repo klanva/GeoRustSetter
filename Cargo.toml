@@ -6,8 +6,6 @@ members = [
     "crates/grs-geo",
     "crates/grs-index",
     "crates/grs-cli",
-]
-exclude = [
     "crates/grs-desktop",
 ]
 

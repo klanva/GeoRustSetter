@@ -1,7 +1,5 @@
 /target
-/crates/grs-desktop/target
-/ui/node_modules
-/ui/dist
+/dist
 /benchmarks/corpus
 /benchmarks/tmp
 /data/geonames/cities5000.txt

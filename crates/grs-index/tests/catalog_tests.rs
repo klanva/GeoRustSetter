@@ -815,6 +815,28 @@ fn templates_crud_round_trip() {
 }
 
 #[test]
+fn partial_history_replay_retries_only_failed_files() {
+    let db = CatalogDb::open_in_memory().unwrap();
+    let entries = ["first.jpg", "second.jpg"].map(|file| UndoEntry {
+        path: PathBuf::from(file),
+        before: MetadataPatch::default(),
+        after: MetadataPatch::clear_geo(),
+    });
+    let batch = db.push_undo_batch("save", &entries).unwrap();
+    assert_eq!(db.peek_history(false).unwrap(), Some(batch.clone()));
+    db.finish_history(&batch, &[entries[0].path.clone()]).unwrap();
+    let pending = db.peek_history(false).unwrap().unwrap();
+    assert_eq!(pending.entries, [entries[1].clone()]);
+    assert_eq!(db.peek_history(true).unwrap().unwrap().entries, [entries[0].clone()]);
+    db.finish_history(&pending, &[entries[1].path.clone()]).unwrap();
+    assert!(db.peek_history(false).unwrap().is_none());
+    let redo = db.peek_history(true).unwrap().unwrap();
+    assert_eq!(redo.entries, [entries[1].clone()]);
+    db.finish_history(&redo, &[entries[1].path.clone()]).unwrap();
+    assert_eq!(db.peek_history(true).unwrap().unwrap().entries, [entries[0].clone()]);
+}
+
+#[test]
 fn undo_redo_stack_and_branching_truncation_persisted() {
     let dir = TempDir::new().unwrap();
     let db_path = dir.path().join("history.sqlite");

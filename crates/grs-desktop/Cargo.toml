@@ -1,32 +1,30 @@
 [package]
 name = "grs-desktop"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "grs-desktop"
+path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+winresource = "0.1"
 
 [dependencies]
 grs-core = { path = "../grs-core" }
 grs-thumb = { path = "../grs-thumb" }
 grs-geo = { path = "../grs-geo" }
 grs-index = { path = "../grs-index" }
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-anyhow = "1.0"
-rayon = "1.10"
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
-parking_lot = "0.12"
-bytes = "1.10"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-urlencoding = "2.1"
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
-strip = "symbols"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui = "0.38"
+walkers = "0.68"
+rfd = "0.18"
+open = "5.4"
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+walkdir.workspace = true
+tracing-subscriber.workspace = true
+dirs = "6.0"
