@@ -5,24 +5,20 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 rayon.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 walkdir.workspace = true
 parking_lot.workspace = true
 tracing.workspace = true
-blake3.workspace = true
-memmap2.workspace = true
 quick-xml.workspace = true
 nom-exif.workspace = true
 kamadak-exif.workspace = true
-img-parts.workspace = true
-little_exif.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+blake3.workspace = true
 image.workspace = true
+serde_json.workspace = true

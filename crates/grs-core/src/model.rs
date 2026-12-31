@@ -21,6 +21,8 @@ pub enum PhotoFormat {
     Avif,
     Png,
     Webp,
+    Mp4,
+    Mov,
     Other,
 }
 
@@ -44,6 +46,8 @@ impl PhotoFormat {
             "avif" => Some(Self::Avif),
             "png" => Some(Self::Png),
             "webp" => Some(Self::Webp),
+            "mp4" | "m4v" => Some(Self::Mp4),
+            "mov" => Some(Self::Mov),
             _ => None,
         }
     }
@@ -72,6 +76,14 @@ impl PhotoFormat {
         self == Self::Jpeg
     }
 
+    pub fn is_png(self) -> bool {
+        self == Self::Png
+    }
+
+    pub fn is_video(self) -> bool {
+        matches!(self, Self::Mp4 | Self::Mov)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Jpeg => "JPEG",
@@ -90,6 +102,8 @@ impl PhotoFormat {
             Self::Avif => "AVIF",
             Self::Png => "PNG",
             Self::Webp => "WEBP",
+            Self::Mp4 => "MP4",
+            Self::Mov => "MOV",
             Self::Other => "OTHER",
         }
     }
@@ -248,6 +262,8 @@ pub struct MetadataPatch {
     pub keywords_replace: Option<Vec<String>>,
     pub keywords_add: Vec<String>,
     pub keywords_remove: Vec<String>,
+    #[serde(default)]
+    pub foreign_keys_replace: Option<Vec<String>>,
     pub foreign_keys_add: Vec<String>,
     pub date_shift_secs: Option<i64>,
     pub tz_offset: FieldPatch<String>,
@@ -349,6 +365,14 @@ pub struct ScanProgress {
     pub scanned: usize,
     pub total: usize,
     pub current_file: String,
+}
+
+/// Single flattened metadata tag entry for full ImageInfo inspection panels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RawTagEntry {
+    pub group: String,
+    pub tag: String,
+    pub value: String,
 }
 
 /// Canonical sidecar path `<photo>.xmp` (Adobe/GeoSetter convention: `IMG_0001.CR3` -> `IMG_0001.xmp`).

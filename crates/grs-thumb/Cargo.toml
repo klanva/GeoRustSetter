@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 grs-core = { path = "../grs-core" }
-anyhow.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 rayon.workspace = true
