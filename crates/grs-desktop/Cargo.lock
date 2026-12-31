@@ -265,17 +265,6 @@ dependencies = [
 
 [[package]]
 name = "brotli"
-version = "8.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5cc91aac060a7a1e25823bdccbfb6af1875b88f17c6daac97894eed8207166b3"
-dependencies = [
- "alloc-no-stdlib 2.0.4",
- "alloc-stdlib 0.2.4",
- "brotli-decompressor 5.0.3",
-]
-
-[[package]]
-name = "brotli"
 version = "9.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
@@ -537,21 +526,6 @@ checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
-
-[[package]]
-name = "crc"
-version = "3.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5eb8a2a1cd12ab0d987a5d5e825195d372001a4094a0376319d5a0ad71c1ba0d"
-dependencies = [
- "crc-catalog",
-]
-
-[[package]]
-name = "crc-catalog"
-version = "2.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
 
 [[package]]
 name = "crc32fast"
@@ -1399,20 +1373,14 @@ dependencies = [
 name = "grs-core"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "blake3",
  "bytes",
  "chrono",
- "img-parts",
  "kamadak-exif",
- "little_exif",
- "memmap2",
  "nom-exif",
  "parking_lot",
  "quick-xml 0.37.5",
  "rayon",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror 2.0.28",
  "tracing",
@@ -1446,7 +1414,6 @@ dependencies = [
 name = "grs-geo"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "chrono",
  "fitparser",
  "gpx",
@@ -1457,7 +1424,6 @@ dependencies = [
  "quick-xml 0.37.5",
  "rayon",
  "serde",
- "serde_json",
  "thiserror 2.0.28",
  "tracing",
 ]
@@ -1466,10 +1432,10 @@ dependencies = [
 name = "grs-index"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "chrono",
  "grs-core",
  "parking_lot",
+ "rayon",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1481,7 +1447,6 @@ dependencies = [
 name = "grs-thumb"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "blake3",
  "bytes",
  "fast_image_resize",
@@ -1650,12 +1615,6 @@ dependencies = [
  "http-body",
  "pin-project-lite",
 ]
-
-[[package]]
-name = "http-range"
-version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "279f749d812717914ac08ee718a1f412a5817a1e423d2c33e53b4a3d5e514873"
 
 [[package]]
 name = "httparse"
@@ -1885,17 +1844,6 @@ checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
 dependencies = [
  "byteorder-lite",
  "quick-error",
-]
-
-[[package]]
-name = "img-parts"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93567ea8788640e566a8992a28f4ff64a89b88a369ad05c4198ea6dc8a42ce2b"
-dependencies = [
- "bytes",
- "crc32fast",
- "miniz_oxide 0.9.1",
 ]
 
 [[package]]
@@ -2431,20 +2379,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
-name = "little_exif"
-version = "0.6.23"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21eeb58b22d31be8dc5c625004fcd4b9b385cd3c05df575f523bcca382c51122"
-dependencies = [
- "brotli 8.0.4",
- "crc",
- "log",
- "miniz_oxide 0.8.9",
- "paste",
- "quick-xml 0.37.5",
-]
-
-[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2538,7 +2472,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
 dependencies = [
  "adler2",
- "serde",
  "simd-adler32",
 ]
 
@@ -3113,12 +3046,6 @@ dependencies = [
  "smallvec",
  "windows-link 0.2.1",
 ]
-
-[[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "percent-encoding"
@@ -4104,7 +4031,6 @@ dependencies = [
  "gtk",
  "heck",
  "http",
- "http-range",
  "jni",
  "libc",
  "log",
@@ -4166,7 +4092,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c8908ff0e39e23bcec88b9a4690378b1065b33e087d2fbf1d36c2401afab899"
 dependencies = [
  "base64 0.23.1",
- "brotli 9.1.6",
+ "brotli",
  "ico",
  "json-patch",
  "plist",
@@ -4311,7 +4237,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08abe4436b8c4f1e616aa25f54e226bb51342fe490472cdf65465c814ab62015"
 dependencies = [
  "anyhow",
- "brotli 9.1.6",
+ "brotli",
  "cargo_metadata",
  "ctor",
  "dom_query",
