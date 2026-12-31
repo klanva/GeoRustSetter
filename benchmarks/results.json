@@ -1,0 +1,788 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-12-31T12:32:26.443519400+00:00",
+    "build_profile": "release",
+    "os": "windows",
+    "arch": "x86_64",
+    "logical_cpus": 12,
+    "geosetter_exiftool_path": "C:\\Program Files (x86)\\GeoSetter\\tools\\exiftool.exe",
+    "geosetter_exiftool_version": "10.96",
+    "modern_exiftool_path": "C:\\Users\\Admin\\AppData\\Local\\Programs\\ExifTool\\ExifTool.exe",
+    "modern_exiftool_version": "13.72",
+    "corpus_dir": "benchmarks\\corpus",
+    "corpus_summary": {
+      "heavy_jpegs_count": 100,
+      "heavy_jpegs_bytes": 1308326216,
+      "ultra_jpegs_count": 20,
+      "ultra_jpegs_bytes": 593424408,
+      "heavy_raws_count": 100,
+      "heavy_raws_bytes": 2965974048,
+      "heavy_pngs_count": 50,
+      "heavy_pngs_bytes": 944391034,
+      "heavy_mp4s_count": 20,
+      "heavy_mp4s_bytes": 209727260,
+      "flat_tree_photos_count": 1000,
+      "flat_tree_bytes": 700173104,
+      "tracks_count": 5,
+      "total_heavy_bytes": 4867724672
+    }
+  },
+  "geosetter_tag_contract": {
+    "executed": true,
+    "grs_to_geosetter_foreign_keys_matched": true,
+    "grs_to_geosetter_gps_matched": true,
+    "grs_to_geosetter_makernotes_intact": true,
+    "geosetter_to_grs_foreign_keys_matched": true,
+    "exiftool_13_validate": "0 0 0",
+    "notes": [
+      "GeoSetter 10.96 read back ForeignKeys=Some(String(\"geonames:2659994\")), Canon:OwnerName=Some(String(\"GeoRustSetter Bench 001\"))",
+      "GeoRustSetter read back GeoSetter-written ForeignKeys=[\"geosetter_roundtrip_key_42\"]"
+    ]
+  },
+  "b1": {
+    "heavy_scan_220": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (cold batch)",
+        "files": 220,
+        "total_mb": 4642.2239990234375,
+        "wall_ms": 1535.1929,
+        "files_per_sec": 143.3044668197723,
+        "effective_mb_per_sec": 3023.8701592636585,
+        "warnings": 0
+      },
+      {
+        "engine": "ExifTool 13.72 (cold batch)",
+        "files": 220,
+        "total_mb": 4642.2239990234375,
+        "wall_ms": 1644.1074,
+        "files_per_sec": 133.8112096569847,
+        "effective_mb_per_sec": 2823.5527673091415,
+        "warnings": 0
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open warm)",
+        "files": 220,
+        "total_mb": 4642.2239990234375,
+        "wall_ms": 1505.7317,
+        "files_per_sec": 146.10836711480536,
+        "effective_mb_per_sec": 3083.0353103567104,
+        "warnings": 0
+      },
+      {
+        "engine": "GeoRustSetter (12-thread header-only nom-exif)",
+        "files": 220,
+        "total_mb": 4642.2239990234375,
+        "wall_ms": 9.2228,
+        "files_per_sec": 23853.92722383658,
+        "effective_mb_per_sec": 503342.15195205767,
+        "warnings": 0
+      }
+    ],
+    "flat_tree_scan_1000": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (cold batch)",
+        "files": 1000,
+        "total_mb": 667.7371063232422,
+        "wall_ms": 4741.5287,
+        "files_per_sec": 210.90244587151818,
+        "effective_mb_per_sec": 140.82738892274176,
+        "warnings": 0
+      },
+      {
+        "engine": "ExifTool 13.72 (cold batch)",
+        "files": 1000,
+        "total_mb": 667.7371063232422,
+        "wall_ms": 6236.563,
+        "files_per_sec": 160.34472833834917,
+        "effective_mb_per_sec": 107.06812491483565,
+        "warnings": 0
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open warm)",
+        "files": 1000,
+        "total_mb": 667.7371063232422,
+        "wall_ms": 6104.7894,
+        "files_per_sec": 163.805814497057,
+        "effective_mb_per_sec": 109.37922057118665,
+        "warnings": 0
+      },
+      {
+        "engine": "GeoRustSetter (12-thread header-only nom-exif)",
+        "files": 1000,
+        "total_mb": 667.7371063232422,
+        "wall_ms": 37.7606,
+        "files_per_sec": 26482.63004295483,
+        "effective_mb_per_sec": 17683.434752711615,
+        "warnings": 0
+      }
+    ],
+    "thumb_single_thread_baseline_grid": {
+      "category": "all_220_heavy_single_thread_full_decode",
+      "files": 220,
+      "wall_ms": 45510.8342,
+      "thumbs_per_sec": 4.83401378742471,
+      "origin_ifd1": 0,
+      "origin_raw_preview": 0,
+      "origin_full_decode": 220,
+      "origin_cache_disk": 0,
+      "origin_cache_ram": 0,
+      "failed": 0
+    },
+    "thumb_single_thread_by_category": [
+      {
+        "category": "heavy_jpegs_24mp",
+        "files": 100,
+        "wall_ms": 24424.1763,
+        "thumbs_per_sec": 4.094303888561433,
+        "origin_ifd1": 0,
+        "origin_raw_preview": 0,
+        "origin_full_decode": 100,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      },
+      {
+        "category": "ultra_jpegs_50mp_no_ifd1",
+        "files": 20,
+        "wall_ms": 10009.7753,
+        "thumbs_per_sec": 1.9980468492634396,
+        "origin_ifd1": 0,
+        "origin_raw_preview": 0,
+        "origin_full_decode": 20,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      },
+      {
+        "category": "heavy_raws_27mb_dng",
+        "files": 100,
+        "wall_ms": 11076.882599999999,
+        "thumbs_per_sec": 9.027810766902956,
+        "origin_ifd1": 0,
+        "origin_raw_preview": 0,
+        "origin_full_decode": 100,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      }
+    ],
+    "thumb_grs_cold_grid": {
+      "category": "grs_12t_cold_grid_320px",
+      "files": 220,
+      "wall_ms": 1221.9559,
+      "thumbs_per_sec": 180.0392305483365,
+      "origin_ifd1": 100,
+      "origin_raw_preview": 100,
+      "origin_full_decode": 20,
+      "origin_cache_disk": 0,
+      "origin_cache_ram": 0,
+      "failed": 0
+    },
+    "thumb_grs_cold_grid_by_category": [
+      {
+        "category": "heavy_jpegs_24mp",
+        "files": 100,
+        "wall_ms": 14.0971,
+        "thumbs_per_sec": 7093.657560774911,
+        "origin_ifd1": 100,
+        "origin_raw_preview": 0,
+        "origin_full_decode": 0,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      },
+      {
+        "category": "ultra_jpegs_50mp_no_ifd1",
+        "files": 20,
+        "wall_ms": 837.7297,
+        "thumbs_per_sec": 23.87404911154517,
+        "origin_ifd1": 0,
+        "origin_raw_preview": 0,
+        "origin_full_decode": 20,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      },
+      {
+        "category": "heavy_raws_27mb_dng",
+        "files": 100,
+        "wall_ms": 51.263000000000005,
+        "thumbs_per_sec": 1950.724694223904,
+        "origin_ifd1": 0,
+        "origin_raw_preview": 100,
+        "origin_full_decode": 0,
+        "origin_cache_disk": 0,
+        "origin_cache_ram": 0,
+        "failed": 0
+      }
+    ],
+    "thumb_grs_cold_preview": {
+      "category": "grs_12t_cold_preview_1920px",
+      "files": 220,
+      "wall_ms": 7983.2954,
+      "thumbs_per_sec": 27.557542214960502,
+      "origin_ifd1": 0,
+      "origin_raw_preview": 100,
+      "origin_full_decode": 120,
+      "origin_cache_disk": 0,
+      "origin_cache_ram": 0,
+      "failed": 0
+    },
+    "thumb_grs_warm_disk_grid": {
+      "category": "grs_12t_warm_redb_disk_grid_320px",
+      "files": 220,
+      "wall_ms": 6.519900000000001,
+      "thumbs_per_sec": 33742.84881669964,
+      "origin_ifd1": 0,
+      "origin_raw_preview": 0,
+      "origin_full_decode": 0,
+      "origin_cache_disk": 220,
+      "origin_cache_ram": 0,
+      "failed": 0
+    },
+    "thumb_grs_warm_ram_grid": {
+      "category": "grs_12t_warm_ram_grid_320px",
+      "files": 220,
+      "wall_ms": 4.0327,
+      "thumbs_per_sec": 54554.020879311625,
+      "origin_ifd1": 0,
+      "origin_raw_preview": 0,
+      "origin_full_decode": 0,
+      "origin_cache_disk": 0,
+      "origin_cache_ram": 220,
+      "failed": 0
+    },
+    "speedup_heavy_scan_vs_et1096": 166.45627141432104,
+    "speedup_heavy_scan_vs_et1372_cold": 178.2655375807781,
+    "speedup_heavy_scan_vs_et1372_warm": 163.26188359283518,
+    "speedup_flat_scan_vs_et1096": 125.56815040015255,
+    "speedup_thumb_cold_grid_vs_baseline": 37.244252595367804,
+    "speedup_thumb_warm_disk_vs_baseline": 6980.2963542385605
+  },
+  "b2": {
+    "cold_sequential_preview_1920": {
+      "label": "cold_sequential_preview_1920px",
+      "count": 100,
+      "total_wall_ms": 21092.7108,
+      "sustained_fps": 4.740974308527475,
+      "min_ms": 112.1548,
+      "p50_ms": 226.3254,
+      "p95_ms": 362.0708,
+      "p99_ms": 366.0222,
+      "max_ms": 368.86249999999995,
+      "mean_ms": 210.92522599999992
+    },
+    "cold_by_class": [
+      {
+        "label": "jpeg_24mp",
+        "count": 40,
+        "total_wall_ms": 9243.848199999999,
+        "sustained_fps": 4.327202171061183,
+        "min_ms": 220.6852,
+        "p50_ms": 230.9923,
+        "p95_ms": 242.1795,
+        "p99_ms": 246.6578,
+        "max_ms": 246.6578,
+        "mean_ms": 231.096205
+      },
+      {
+        "label": "jpeg_50mp",
+        "count": 20,
+        "total_wall_ms": 7156.060100000001,
+        "sustained_fps": 2.794833989725715,
+        "min_ms": 345.9861,
+        "p50_ms": 357.85630000000003,
+        "p95_ms": 366.0222,
+        "p99_ms": 368.86249999999995,
+        "max_ms": 368.86249999999995,
+        "mean_ms": 357.80300500000004
+      },
+      {
+        "label": "dng_27mb_4k_preview",
+        "count": 40,
+        "total_wall_ms": 4692.6143,
+        "sustained_fps": 8.524033181248244,
+        "min_ms": 112.1548,
+        "p50_ms": 117.5828,
+        "p95_ms": 121.2529,
+        "p99_ms": 121.9328,
+        "max_ms": 121.9328,
+        "mean_ms": 117.3153575
+      }
+    ],
+    "warm_disk_cache_preview_1920": {
+      "label": "warm_redb_disk_preview_1920px",
+      "count": 100,
+      "total_wall_ms": 64.53150000000001,
+      "sustained_fps": 1549.63080046179,
+      "min_ms": 0.49620000000000003,
+      "p50_ms": 0.616,
+      "p95_ms": 0.7802,
+      "p99_ms": 1.0697,
+      "max_ms": 1.1419,
+      "mean_ms": 0.645149
+    },
+    "warm_ram_cache_preview_1920": {
+      "label": "warm_ram_lru_preview_1920px",
+      "count": 100,
+      "total_wall_ms": 1.9713,
+      "sustained_fps": 50727.946025465426,
+      "min_ms": 0.0166,
+      "p50_ms": 0.0183,
+      "p95_ms": 0.027200000000000002,
+      "p99_ms": 0.0307,
+      "max_ms": 0.0818,
+      "mean_ms": 0.019669
+    },
+    "parallel_12t_preview_prewarm_100": {
+      "label": "parallel_12t_cold_preview_prewarm_100",
+      "count": 100,
+      "total_wall_ms": 3894.9859,
+      "sustained_fps": 25.674033890597652,
+      "min_ms": 38.949859000000004,
+      "p50_ms": 38.949859000000004,
+      "p95_ms": 38.949859000000004,
+      "p99_ms": 38.949859000000004,
+      "max_ms": 38.949859000000004,
+      "mean_ms": 38.94985899999994
+    }
+  },
+  "b3": {
+    "flat_1000_cold_scan_ms": 38.1361,
+    "flat_1000_sqlite_upsert_ms": 18.9657,
+    "flat_1000_warm_walk_stat_ms": 1.7672,
+    "flat_1000_warm_delta_plan_ms": 0.3778,
+    "flat_1000_warm_query_all_ms": 1.9623000000000002,
+    "flat_1000_warm_total_reopen_ms": 4.1073,
+    "flat_1000_speedup_vs_et1096_rescan": 1154.414992817666,
+    "flat_1000_multifacet_filter_ms": 0.3737,
+    "flat_1000_multifacet_hits": 180,
+    "flat_1000_nearby_50km_ms": 0.9673,
+    "flat_1000_nearby_hits": 140,
+    "scale_10k_upsert_ms": 213.6455,
+    "scale_10k_warm_delta_plan_ms": 2.4605,
+    "scale_10k_warm_reload_folder_ms": 16.3964,
+    "scale_10k_multifacet_filter_ms": 2.0998,
+    "scale_10k_multifacet_hits": 1000,
+    "scale_10k_rtree_bbox_pins_ms": 2.8379,
+    "scale_10k_rtree_bbox_hits": 850,
+    "scale_10k_rtree_nearby_50km_ms": 6.8298,
+    "scale_10k_rtree_nearby_hits": 150
+  },
+  "b4": {
+    "jpeg_100x24mp": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (cold batch)",
+        "mode_note": "Single batch argfile, full-file rewrite (-overwrite_original -P)",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 5286.2131,
+        "projected_100_files_ms": null,
+        "files_per_sec": 18.917133703898543,
+        "mb_written_to_disk": 1247.8689613342285,
+        "disk_write_mb_per_sec": 236.061039865046,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoSetter ExifTool 10.96 (per-file cold spawn, n=10)",
+        "mode_note": "Real measured 10 individual spawns; projected_100_files_ms = linear 10x projection",
+        "measured_files": 10,
+        "succeeded": 10,
+        "failed": 0,
+        "wall_ms": 4447.2914,
+        "projected_100_files_ms": 44472.914000000004,
+        "files_per_sec": 2.2485596513869095,
+        "mb_written_to_disk": 124.46087265014648,
+        "disk_write_mb_per_sec": 27.985769641752388,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open, 1 worker)",
+        "mode_note": "Persistent Perl process, sequential full-file rewrite",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 4962.932699999999,
+        "projected_100_files_ms": null,
+        "files_per_sec": 20.149376597429985,
+        "mb_written_to_disk": 1247.8474082946777,
+        "disk_write_mb_per_sec": 251.4334736585644,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open, 4-worker pool)",
+        "mode_note": "4 persistent Perl workers in parallel",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 1847.3078,
+        "projected_100_files_ms": null,
+        "files_per_sec": 54.13283048986206,
+        "mb_written_to_disk": 1247.8474082946777,
+        "disk_write_mb_per_sec": 675.4951223042948,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoRustSetter SurgicalSegmentSplice (12-thread Rust)",
+        "mode_note": "Full EXIF GPS+Heading + IPTC + XMP + ForeignKeys, zero pixel re-encode, MakerNotes preserved",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 593.4888000000001,
+        "projected_100_files_ms": null,
+        "files_per_sec": 168.4951763200923,
+        "mb_written_to_disk": 1247.7895202636719,
+        "disk_write_mb_per_sec": 2102.4651522719078,
+        "entropy_sos_eoi_verified": 100,
+        "validation_samples": [
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpkA8uiP\\IMG_24MP_0001.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpkA8uiP\\IMG_24MP_0026.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpkA8uiP\\IMG_24MP_0051.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpkA8uiP\\IMG_24MP_0076.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpkA8uiP\\IMG_24MP_0100.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          }
+        ]
+      },
+      {
+        "engine": "GeoRustSetter InPlaceXmpIfFits (12-thread Rust)",
+        "mode_note": "Identical full EXIF GPS+Heading + IPTC + XMP + ForeignKeys written in-place by absorbing header delta into XMP padding (zero SOS..EOF copy)",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 434.8618,
+        "projected_100_files_ms": null,
+        "files_per_sec": 229.9581154288558,
+        "mb_written_to_disk": 1.318979263305664,
+        "disk_write_mb_per_sec": 3.0330998567951104,
+        "entropy_sos_eoi_verified": 100,
+        "validation_samples": [
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpnLZMFe\\IMG_24MP_0001.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpnLZMFe\\IMG_24MP_0051.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpnLZMFe\\IMG_24MP_0100.jpg",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          }
+        ]
+      }
+    ],
+    "raw_100x27mb_dng": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (embedded DNG batch)",
+        "mode_note": "Rewrites entire ~27 MB DNG files in serial batch (~2.7 GB NVMe writes)",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 7900.365199999999,
+        "projected_100_files_ms": null,
+        "files_per_sec": 12.657642712516632,
+        "mb_written_to_disk": 2828.9911308288574,
+        "disk_write_mb_per_sec": 358.08358970910075,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoRustSetter .xmp sidecar (12-thread pure Rust)",
+        "mode_note": "Zero RAW bytes modified; writes Adobe/GeoSetter-compatible <stem>.xmp sidecars",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 62.8417,
+        "projected_100_files_ms": null,
+        "files_per_sec": 1591.3000443972712,
+        "mb_written_to_disk": 0.12273788452148438,
+        "disk_write_mb_per_sec": 1.9531280108826523,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoRustSetter ExifTool 13.72 -stay_open 4-worker pool (embedded DNG)",
+        "mode_note": "Optional direct RAW/DNG embed mode via 4 parallel persistent ExifTool workers",
+        "measured_files": 100,
+        "succeeded": 100,
+        "failed": 0,
+        "wall_ms": 6420.4985,
+        "projected_100_files_ms": null,
+        "files_per_sec": 15.575114611427757,
+        "mb_written_to_disk": 2828.9695777893066,
+        "disk_write_mb_per_sec": 440.61525406310847,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": [
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpUXaorr\\RAW_DNG_0001.dng",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          }
+        ]
+      }
+    ],
+    "png_50x4k": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (cold batch PNG)",
+        "mode_note": "Single batch argfile, full PNG rewrite",
+        "measured_files": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "wall_ms": 3145.2079,
+        "projected_100_files_ms": null,
+        "files_per_sec": 15.897200309079727,
+        "mb_written_to_disk": 900.743803024292,
+        "disk_write_mb_per_sec": 286.3860932767885,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open, 1 worker, PNG)",
+        "mode_note": "Persistent Perl process, sequential PNG chunk rewrite",
+        "measured_files": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "wall_ms": 2861.1364999999996,
+        "projected_100_files_ms": null,
+        "files_per_sec": 17.475573080836934,
+        "mb_written_to_disk": 900.730546951294,
+        "disk_write_mb_per_sec": 314.81564998779123,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoRustSetter Lossless PNG Chunk Writer (12-thread Rust)",
+        "mode_note": "Surgical PNG eXIf + iTXt(XMP) chunk splice, 100% IDAT byte-identical",
+        "measured_files": 50,
+        "succeeded": 50,
+        "failed": 0,
+        "wall_ms": 223.2133,
+        "projected_100_files_ms": null,
+        "files_per_sec": 224.00098918836827,
+        "mb_written_to_disk": 900.7205810546875,
+        "disk_write_mb_per_sec": 4035.2460227714364,
+        "entropy_sos_eoi_verified": 50,
+        "validation_samples": [
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpx1NplY\\IMG_4K_0001.png",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpx1NplY\\IMG_4K_0026.png",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmpx1NplY\\IMG_4K_0050.png",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          }
+        ]
+      }
+    ],
+    "mp4_20x10mb": [
+      {
+        "engine": "GeoSetter ExifTool 10.96 (cold batch MP4)",
+        "mode_note": "Full MP4 rewrite (Keys/UserData GPSCoordinates + XMP)",
+        "measured_files": 20,
+        "succeeded": 20,
+        "failed": 0,
+        "wall_ms": 1051.9463,
+        "projected_100_files_ms": null,
+        "files_per_sec": 19.012377342835848,
+        "mb_written_to_disk": 200.07129669189453,
+        "disk_write_mb_per_sec": 190.1915494088382,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "ExifTool 13.72 (-stay_open, 1 worker, MP4)",
+        "mode_note": "Persistent Perl process, full MP4 rewrite",
+        "measured_files": 20,
+        "succeeded": 20,
+        "failed": 0,
+        "wall_ms": 924.1827000000001,
+        "projected_100_files_ms": null,
+        "files_per_sec": 21.640742679991735,
+        "mb_written_to_disk": 200.0750732421875,
+        "disk_write_mb_per_sec": 216.488658835734,
+        "entropy_sos_eoi_verified": null,
+        "validation_samples": []
+      },
+      {
+        "engine": "GeoRustSetter Pure-Rust Lossless MP4 Writer (12-thread Rust)",
+        "mode_note": "ISO 6709 ©xyz + QuickTime Keys + XMP uuid, zero mdat rewrite",
+        "measured_files": 20,
+        "succeeded": 20,
+        "failed": 0,
+        "wall_ms": 97.359,
+        "projected_100_files_ms": null,
+        "files_per_sec": 205.42528168941752,
+        "mb_written_to_disk": 0.039882659912109375,
+        "disk_write_mb_per_sec": 0.4096453323484154,
+        "entropy_sos_eoi_verified": 20,
+        "validation_samples": [
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmppi6fB1\\CLIP_1080P_0001.mp4",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          },
+          {
+            "path": "C:\\Users\\Admin\\AppData\\Local\\Temp\\.tmppi6fB1\\CLIP_1080P_0020.mp4",
+            "validate": "0 0 0",
+            "errors": 0,
+            "warnings": 0,
+            "minor_warnings": 0,
+            "raw_warnings": []
+          }
+        ]
+      }
+    ],
+    "speedup_jpeg_splice_vs_et1096_batch": 8.907014083500815,
+    "speedup_jpeg_inplace_xmp_vs_et1096_batch": 12.156076022313295,
+    "speedup_raw_sidecar_vs_et1096_embedded": 125.71851493514654,
+    "nvme_write_reduction_raw_sidecar_x": 23049.045874125874,
+    "speedup_png_grs_vs_et1096_batch": 14.090593616061408,
+    "speedup_mp4_grs_vs_et1096_batch": 10.804818249982027,
+    "speedup_mp4_grs_vs_et1372_stay_open": 9.492524573999324
+  },
+  "b5": {
+    "track_files": 5,
+    "total_track_points": 50000,
+    "gpx_parse_ms": 7.8942000000000005,
+    "gpx_points_per_sec": 6333764.029287324,
+    "douglas_peucker_ms": 1.8456,
+    "simplified_points": 565,
+    "reduction_ratio": 88.49557522123894,
+    "photos_synced_total": 1000,
+    "photos_matched": 1000,
+    "photos_interpolated": 0,
+    "sync_ms": 0.5543,
+    "sync_photos_per_sec": 1804077.214504781,
+    "cluster_50k_zoom3_ms": 0.6641,
+    "cluster_50k_zoom3_clusters": 5,
+    "cluster_50k_zoom8_ms": 0.6007,
+    "cluster_50k_zoom8_clusters": 8,
+    "geosetter_max_visible_points_cap": 2500
+  },
+  "b6": {
+    "geonames_city_count": 70308,
+    "geonames_tsv_build_ms": 41.735099999999996,
+    "grsgeo_cache_bytes": 5389455,
+    "grsgeo_cache_load_ms": 16.289499999999997,
+    "reverse_geocode_200_seq_ms": 0.060862,
+    "reverse_geocode_seq_us_per_query": 0.30431,
+    "reverse_geocode_200_batch_12t_ms": 0.094619,
+    "reverse_geocode_batch_us_per_query": 0.473095,
+    "reverse_geocode_hits": 200,
+    "sample_cities": [
+      "LMS (RU, 9.2 km)",
+      "Dourdan (FR, 4.7 km)",
+      "Beelitz (DE, 7.5 km)",
+      "Reykjanesbær (IS, 25.7 km)",
+      "Hwaseong-si (KR, 21.8 km)",
+      "Jebel Ali (AE, 29.3 km)",
+      "St Helens Park (AU, 13.8 km)",
+      "Spotswood (US, 1.8 km)",
+      "Ganges (CA, 9.3 km)",
+      "Sepetiba (BR, 34.2 km)"
+    ],
+    "elevation_200_geonames_fallback_ms": 0.07328899999999999,
+    "elevation_200_srtm3_mmap_ms": 0.011814999999999999,
+    "elevation_srtm3_us_per_query": 0.059074999999999996,
+    "http_online_probe": [
+      {
+        "url": "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=46.5197&lon=6.6323",
+        "ok": true,
+        "latency_ms": 151.9874,
+        "note": "HTTP 200"
+      },
+      {
+        "url": "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=35.6762&lon=139.6503",
+        "ok": true,
+        "latency_ms": 98.3078,
+        "note": "HTTP 200"
+      },
+      {
+        "url": "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=-33.8688&lon=151.2093",
+        "ok": true,
+        "latency_ms": 98.9728,
+        "note": "HTTP 200"
+      }
+    ],
+    "buddy_pairs_total": 200,
+    "buddy_pairs_matched": 200,
+    "buddy_files_updated": 200,
+    "buddy_files_failed": 0,
+    "buddy_sync_ms": 1125.7137,
+    "buddy_pairs_per_sec": 177.6650670592354
+  },
+  "total_benchmark_wall_ms": 166651
+}
