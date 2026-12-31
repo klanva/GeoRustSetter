@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use egui::{Color32, CornerRadius, FontId, Pos2, Rect, RichText, Shape, Stroke, Ui, Vec2};
+use egui::{
+    Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, RichText, Shape, Stroke, Ui, Vec2,
+};
 use grs_core::PhotoRecord;
 use grs_geo::{cluster_viewport, BBox, ClusterOptions, GeoPin, Track};
 use walkers::sources::{Attribution, OpenStreetMap, OpenTopoMap, TileUrls};
@@ -9,7 +11,10 @@ use walkers::{lat_lon, HttpOptions, HttpTiles, Map, MapMemory, Position, TileId}
 
 use crate::coords::parse_smart_coordinates;
 use crate::i18n::Texts;
-use crate::theme::Palette;
+use crate::theme::{
+    draw_minus_glyph, draw_plus_glyph, pill_button, segmented_button, segmented_frame,
+    small_icon_button, Palette,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BasemapKind {
@@ -54,6 +59,7 @@ pub struct MapState {
     pub clustered: bool,
     pub click_to_tag: bool,
     pub quick_coord_input: String,
+    pub quick_coord_error: Option<String>,
     pub last_center: Position,
 }
 
@@ -82,8 +88,13 @@ impl MapState {
             clustered: false,
             click_to_tag: false,
             quick_coord_input: String::new(),
+            quick_coord_error: None,
             last_center: default_pos,
         }
+    }
+
+    pub fn current_center(&self) -> Position {
+        self.memory.detached().unwrap_or(self.last_center)
     }
 
     pub fn focus_lat_lon(&mut self, lat: f64, lon: f64, min_zoom: Option<f64>) {
@@ -148,81 +159,102 @@ pub fn show_map_pane(
 ) -> MapAction {
     let mut action = MapAction::default();
 
-    // Compact top controls bar
+    // Clean Top Map Control Bar
     egui::Frame::NONE
         .fill(pal.surface)
         .inner_margin(egui::Margin::symmetric(8, 5))
-        .stroke(Stroke::new(1.0, pal.border))
+        .stroke(Stroke::new(1.0, pal.subtle_border))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for (kind, label) in [
-                    (BasemapKind::Satellite, txt.satellite()),
-                    (BasemapKind::Osm, "OSM"),
-                    (BasemapKind::DarkOsm, txt.dark_osm()),
-                    (BasemapKind::Topo, txt.topo()),
-                ] {
-                    let selected = map_state.basemap == kind;
-                    if ui
-                        .selectable_label(selected, RichText::new(label).size(11.5))
-                        .clicked()
-                    {
-                        map_state.basemap = kind;
+                ui.spacing_mut().item_spacing = Vec2::new(5.0, 4.0);
+
+                segmented_frame(pal).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (kind, label) in [
+                        (BasemapKind::Satellite, txt.satellite()),
+                        (BasemapKind::Osm, "OSM"),
+                        (BasemapKind::DarkOsm, txt.dark_osm()),
+                        (BasemapKind::Topo, txt.topo()),
+                    ] {
+                        if segmented_button(ui, map_state.basemap == kind, label, pal).clicked() {
+                            map_state.basemap = kind;
+                        }
                     }
-                }
-                ui.separator();
-                if ui
-                    .selectable_label(
-                        !map_state.clustered,
-                        RichText::new(txt.all_pins()).size(11.5),
-                    )
-                    .clicked()
-                {
-                    map_state.clustered = false;
-                }
-                if ui
-                    .selectable_label(
-                        map_state.clustered,
-                        RichText::new(txt.clustered()).size(11.5),
-                    )
-                    .clicked()
-                {
-                    map_state.clustered = true;
-                }
-                ui.separator();
-                if ui
-                    .selectable_label(
-                        map_state.click_to_tag,
-                        RichText::new(txt.click_to_tag()).size(11.5).color(
-                            if map_state.click_to_tag {
-                                pal.dirty
-                            } else {
-                                pal.fg
-                            },
-                        ),
-                    )
-                    .clicked()
+                });
+
+                segmented_frame(pal).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if segmented_button(ui, !map_state.clustered, txt.all_pins(), pal).clicked() {
+                        map_state.clustered = false;
+                    }
+                    if segmented_button(ui, map_state.clustered, txt.clustered(), pal).clicked() {
+                        map_state.clustered = true;
+                    }
+                });
+
+                if pill_button(
+                    ui,
+                    map_state.click_to_tag,
+                    txt.click_to_tag(),
+                    pal.dirty,
+                    pal,
+                )
+                .on_hover_text(txt.t(
+                    "ЛКМ по карте привяжет выбранные фото (ПКМ работает всегда)",
+                    "Left-click map to tag selected photos (right-click always tags)",
+                ))
+                .clicked()
                 {
                     map_state.click_to_tag = !map_state.click_to_tag;
                 }
-                if ui.small_button("+").clicked() {
-                    let _ = map_state.memory.zoom_in();
-                }
-                if ui.small_button("-").clicked() {
-                    let _ = map_state.memory.zoom_out();
-                }
-                if ui
-                    .small_button(RichText::new(txt.fit_pins()).size(11.5))
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(txt.fit_pins()).size(11.0))
+                                .min_size(Vec2::new(0.0, 24.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        map_state.fit_photos(photos);
+                    }
+                    if small_icon_button(
+                        ui,
+                        Vec2::new(24.0, 24.0),
+                        txt.t("Приблизить", "Zoom in"),
+                        pal,
+                        draw_plus_glyph,
+                    )
                     .clicked()
-                {
-                    map_state.fit_photos(photos);
-                }
+                    {
+                        let _ = map_state.memory.zoom_in();
+                    }
+                    if small_icon_button(
+                        ui,
+                        Vec2::new(24.0, 24.0),
+                        txt.t("Отдалить", "Zoom out"),
+                        pal,
+                        draw_minus_glyph,
+                    )
+                    .clicked()
+                    {
+                        let _ = map_state.memory.zoom_out();
+                    }
+                });
             });
         });
 
-    // Reserve bottom bar height (32px) so map takes exact remaining space
+    let bottom_h = if map_state.quick_coord_error.is_some() {
+        56.0
+    } else {
+        36.0
+    };
     let avail = ui.available_size();
-    let map_h = (avail.y - 34.0).max(160.0);
+    let map_h = (avail.y - bottom_h).max(150.0);
+
+    let mut zoom_to_cluster: Option<(f64, f64, f64)> = None;
 
     ui.allocate_ui(Vec2::new(avail.x, map_h), |ui| {
         let tiles: &mut dyn walkers::Tiles = match map_state.basemap {
@@ -241,7 +273,6 @@ pub fn show_map_pane(
                 let rect = projector.map_rect();
                 let painter = ui.painter_at(rect);
 
-                // Darkroom tint for Dark OSM
                 if is_dark_osm {
                     painter.rect_filled(
                         rect,
@@ -252,7 +283,7 @@ pub fn show_map_pane(
 
                 // 1. GPX / KML / FIT / NMEA track polylines
                 let track_stroke =
-                    Stroke::new(2.5, Color32::from_rgba_unmultiplied(56, 189, 248, 225));
+                    Stroke::new(2.6, Color32::from_rgba_unmultiplied(56, 189, 248, 235));
                 for track in tracks {
                     for seg in &track.segments {
                         if seg.points.len() < 2 {
@@ -274,7 +305,7 @@ pub fn show_map_pane(
                             if let Some(heading) = geo.heading_deg {
                                 let origin = projector.project(lat_lon(geo.lat, geo.lon)).to_pos2();
                                 let fov = photo.camera.horizontal_fov_deg().unwrap_or(54.0) as f64;
-                                draw_fov_cone(&painter, origin, heading, fov, 72.0, pal.primary);
+                                draw_fov_cone(&painter, origin, heading, fov, 76.0, pal.primary);
                             }
                         }
                     }
@@ -284,6 +315,8 @@ pub fn show_map_pane(
                 let primary_click = response.clicked();
                 let secondary_click = response.secondary_clicked();
                 let mut hit_pin: Option<PathBuf> = None;
+                let mut hit_cluster: Option<(f64, f64)> = None;
+                let mut hovered_pin_info: Option<(Pos2, &PhotoRecord)> = None;
 
                 // 3. Pins (All Pins default or Rust-clustered mode)
                 if is_clustered {
@@ -318,11 +351,22 @@ pub fn show_map_pane(
                             continue;
                         }
                         if c.is_cluster {
-                            let r = (12.0 + (c.count as f32).log2() * 2.5).min(24.0);
+                            let r = (13.0 + (c.count as f32).log2() * 2.5).min(24.0);
+                            let is_ptr = pointer.is_some_and(|ptr| ptr.distance(screen) <= r + 3.0);
+                            if is_ptr {
+                                hit_cluster = Some((c.lat, c.lon));
+                            }
+                            if is_ptr {
+                                painter.circle_filled(
+                                    screen,
+                                    r + 4.0,
+                                    Color32::from_rgba_unmultiplied(14, 165, 233, 72),
+                                );
+                            }
                             painter.circle_filled(
                                 screen,
                                 r,
-                                Color32::from_rgba_unmultiplied(14, 165, 233, 220),
+                                Color32::from_rgba_unmultiplied(14, 165, 233, 232),
                             );
                             painter.circle_stroke(screen, r, Stroke::new(2.0, Color32::WHITE));
                             painter.text(
@@ -333,7 +377,7 @@ pub fn show_map_pane(
                                 Color32::WHITE,
                             );
                         } else if let Some(p) = photos.get(c.representative_id as usize) {
-                            draw_single_pin(
+                            if draw_single_pin(
                                 &painter,
                                 screen,
                                 p,
@@ -345,11 +389,12 @@ pub fn show_map_pane(
                                 pointer,
                                 &mut hit_pin,
                                 &mut action.hovered_photo,
-                            );
+                            ) {
+                                hovered_pin_info = Some((screen, p));
+                            }
                         }
                     }
                 } else {
-                    // Draw regular pins first, then active/hovered on top!
                     let mut top_draw: Vec<(Pos2, &PhotoRecord)> = Vec::new();
                     for p in photos {
                         let Some(g) = &p.geo else {
@@ -362,24 +407,7 @@ pub fn show_map_pane(
                         let is_top = active_path == Some(&p.path) || hovered_path == Some(&p.path);
                         if is_top {
                             top_draw.push((screen, p));
-                        } else {
-                            draw_single_pin(
-                                &painter,
-                                screen,
-                                p,
-                                dirty_paths,
-                                selected_paths,
-                                active_path,
-                                hovered_path,
-                                pal,
-                                pointer,
-                                &mut hit_pin,
-                                &mut action.hovered_photo,
-                            );
-                        }
-                    }
-                    for (screen, p) in top_draw {
-                        draw_single_pin(
+                        } else if draw_single_pin(
                             &painter,
                             screen,
                             p,
@@ -391,11 +419,44 @@ pub fn show_map_pane(
                             pointer,
                             &mut hit_pin,
                             &mut action.hovered_photo,
-                        );
+                        ) {
+                            hovered_pin_info = Some((screen, p));
+                        }
+                    }
+                    for (screen, p) in top_draw {
+                        if draw_single_pin(
+                            &painter,
+                            screen,
+                            p,
+                            dirty_paths,
+                            selected_paths,
+                            active_path,
+                            hovered_path,
+                            pal,
+                            pointer,
+                            &mut hit_pin,
+                            &mut action.hovered_photo,
+                        ) {
+                            hovered_pin_info = Some((screen, p));
+                        }
                     }
                 }
 
-                // Pin click vs map click-to-tag / right-click tag
+                // Cursor feedback over map
+                if response.hovered() {
+                    if hit_pin.is_some() || hit_cluster.is_some() {
+                        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    } else if click_to_tag {
+                        ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+                    }
+                }
+
+                // 4. Pin Hover Tooltip Card (clamped inside map rect)
+                if let Some((pin_pos, p)) = hovered_pin_info {
+                    draw_pin_tooltip(&painter, rect, pin_pos, p, pal);
+                }
+
+                // 5. Pin / Cluster Click vs Drag-Drop vs Click-to-Tag
                 if let Some(path) = response.dnd_release_payload::<PathBuf>() {
                     if let Some(pos) = pointer.filter(|pos| rect.contains(*pos)) {
                         let geo = projector.unproject(pos.to_vec2());
@@ -405,6 +466,9 @@ pub fn show_map_pane(
                 } else if primary_click {
                     if let Some(pin_path) = hit_pin {
                         action.clicked_photo = Some(pin_path);
+                    } else if let Some((clat, clon)) = hit_cluster {
+                        let next_z = (map_memory.zoom() + 2.0).min(16.0);
+                        zoom_to_cluster = Some((clat, clon, next_z));
                     } else if click_to_tag {
                         if let Some(pos) = response.interact_pointer_pos() {
                             let geo = projector.unproject(pos.to_vec2());
@@ -418,41 +482,8 @@ pub fn show_map_pane(
                     }
                 }
 
-                // 4. Clean top-left legend pill (never collides with bottom edge)
-                let legend_pos = rect.min + Vec2::new(10.0, 10.0);
-                let legend_rect = Rect::from_min_size(legend_pos, Vec2::new(252.0, 24.0));
-                painter.rect_filled(
-                    legend_rect,
-                    CornerRadius::same(12),
-                    Color32::from_rgba_unmultiplied(17, 17, 19, 210),
-                );
-                painter.rect_stroke(
-                    legend_rect,
-                    CornerRadius::same(12),
-                    Stroke::new(1.0, Color32::from_rgb(64, 64, 72)),
-                    egui::StrokeKind::Inside,
-                );
-                let cy = legend_rect.center().y;
-                let mut x = legend_rect.min.x + 12.0;
-                for (dot_col, lbl) in [
-                    (pal.tagged, txt.legend_saved()),
-                    (pal.dirty, txt.legend_dirty()),
-                    (pal.primary, txt.legend_fov()),
-                ] {
-                    painter.circle_filled(Pos2::new(x, cy), 4.0, dot_col);
-                    let galley = painter.layout_no_wrap(
-                        lbl.to_string(),
-                        FontId::proportional(10.5),
-                        Color32::from_rgb(244, 244, 245),
-                    );
-                    let w = galley.size().x;
-                    painter.galley(
-                        Pos2::new(x + 8.0, cy - galley.size().y * 0.5),
-                        galley,
-                        Color32::WHITE,
-                    );
-                    x += w + 20.0;
-                }
+                // 6. Dynamic-width Top-Left Legend Pill (never clips Russian or English text!)
+                draw_dynamic_legend(&painter, rect, pal, txt);
 
                 // Subtle bottom-right attribution
                 let attr_text = match map_state.basemap {
@@ -463,41 +494,51 @@ pub fn show_map_pane(
                 let attr_galley = painter.layout_no_wrap(
                     attr_text.to_string(),
                     FontId::proportional(10.0),
-                    Color32::from_rgb(235, 235, 240),
+                    pal.overlay_fg,
                 );
                 let attr_rect = Rect::from_min_size(
                     Pos2::new(
-                        rect.max.x - attr_galley.size().x - 14.0,
-                        rect.max.y - attr_galley.size().y - 8.0,
+                        rect.max.x - attr_galley.size().x - 16.0,
+                        rect.max.y - attr_galley.size().y - 10.0,
                     ),
                     attr_galley.size() + Vec2::new(10.0, 4.0),
                 );
-                painter.rect_filled(
+                painter.rect_filled(attr_rect, CornerRadius::same(4), pal.overlay_bg);
+                painter.rect_stroke(
                     attr_rect,
                     CornerRadius::same(4),
-                    Color32::from_rgba_unmultiplied(15, 15, 18, 180),
+                    Stroke::new(1.0, pal.overlay_border),
+                    egui::StrokeKind::Inside,
                 );
                 painter.galley(
                     attr_rect.min + Vec2::new(5.0, 2.0),
                     attr_galley,
-                    Color32::WHITE,
+                    pal.overlay_fg,
                 );
             });
     });
 
-    // Bottom quick coordinate / Smart Paste bar
+    if let Some((clat, clon, next_z)) = zoom_to_cluster {
+        map_state.focus_lat_lon(clat, clon, Some(next_z));
+    }
+
+    // Bottom Smart Coordinate / Quick Jump Bar with inline validation
     egui::Frame::NONE
         .fill(pal.surface)
-        .inner_margin(egui::Margin::symmetric(8, 4))
-        .stroke(Stroke::new(1.0, pal.border))
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .stroke(Stroke::new(1.0, pal.subtle_border))
         .show(ui, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
             ui.horizontal(|ui| {
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut map_state.quick_coord_input)
-                        .desired_width((ui.available_width() - 205.0).max(100.0))
+                        .desired_width((ui.available_width() - 154.0).max(100.0))
                         .font(FontId::monospace(11.5))
                         .hint_text("45.9237, 6.8694 | Google Maps URL | DMS"),
                 );
+                if resp.changed() {
+                    map_state.quick_coord_error = None;
+                }
                 let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let sel_n = selected_paths.len().max(usize::from(active_path.is_some()));
                 let btn_label = if sel_n > 0 {
@@ -505,18 +546,42 @@ pub fn show_map_pane(
                 } else {
                     txt.t("Перейти", "Go").to_string()
                 };
-                if (ui.small_button(btn_label).clicked() || enter)
+                if (ui
+                    .add(
+                        egui::Button::new(RichText::new(btn_label).size(11.5))
+                            .min_size(Vec2::new(0.0, 24.0)),
+                    )
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .clicked()
+                    || enter)
                     && !map_state.quick_coord_input.trim().is_empty()
                 {
                     if let Some((la, lo)) = parse_smart_coordinates(&map_state.quick_coord_input) {
+                        map_state.quick_coord_error = None;
                         map_state.focus_lat_lon(la, lo, Some(13.0));
                         if sel_n > 0 {
                             action.tag_selected_at = Some((la, lo));
                         }
+                    } else {
+                        map_state.quick_coord_error = Some(
+                            txt.t(
+                                "Формат не распознан — введите 45.9237, 6.8694, DMS или ссылку карты",
+                                "Unrecognized format — enter 45.9237, 6.8694, DMS, or map URL",
+                            )
+                            .to_string(),
+                        );
                     }
                 }
-                if ui.small_button(txt.open_osm()).clicked() {
-                    let pos = map_state.memory.detached().unwrap_or(map_state.last_center);
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(txt.open_osm()).size(11.5))
+                            .min_size(Vec2::new(0.0, 24.0)),
+                    )
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(txt.t("Открыть центр в OpenStreetMap", "Open in OpenStreetMap"))
+                    .clicked()
+                {
+                    let pos = map_state.current_center();
                     let url = format!(
                         "https://www.openstreetmap.org/?mlat={:.6}&mlon={:.6}#map=14/{:.6}/{:.6}",
                         pos.y(),
@@ -527,9 +592,111 @@ pub fn show_map_pane(
                     let _ = open::that(url);
                 }
             });
+            if let Some(err) = &map_state.quick_coord_error {
+                ui.label(RichText::new(err).size(10.5).color(pal.danger));
+            }
         });
 
     action
+}
+
+fn draw_dynamic_legend(painter: &egui::Painter, rect: Rect, pal: &Palette, txt: &Texts) {
+    let entries = [
+        (pal.tagged, txt.legend_saved()),
+        (pal.dirty, txt.legend_dirty()),
+        (pal.primary, txt.legend_fov()),
+    ];
+    let galleys: Vec<_> = entries
+        .iter()
+        .map(|(col, lbl)| {
+            (
+                *col,
+                painter.layout_no_wrap(
+                    (*lbl).to_string(),
+                    FontId::proportional(10.5),
+                    pal.overlay_fg,
+                ),
+            )
+        })
+        .collect();
+    let total_w: f32 = 16.0
+        + galleys
+            .iter()
+            .map(|(_, g)| 12.0 + g.size().x + 12.0)
+            .sum::<f32>();
+    let legend_rect = Rect::from_min_size(
+        rect.min + Vec2::new(10.0, 10.0),
+        Vec2::new(total_w.min(rect.width() - 20.0), 26.0),
+    );
+    painter.rect_filled(legend_rect, CornerRadius::same(13), pal.overlay_bg);
+    painter.rect_stroke(
+        legend_rect,
+        CornerRadius::same(13),
+        Stroke::new(1.0, pal.overlay_border),
+        egui::StrokeKind::Inside,
+    );
+    let cy = legend_rect.center().y;
+    let mut x = legend_rect.min.x + 12.0;
+    let lp = painter.with_clip_rect(legend_rect.shrink2(Vec2::new(6.0, 0.0)));
+    for (dot_col, galley) in galleys {
+        lp.circle_filled(Pos2::new(x, cy), 4.0, dot_col);
+        let w = galley.size().x;
+        lp.galley(
+            Pos2::new(x + 8.0, cy - galley.size().y * 0.5),
+            galley,
+            pal.overlay_fg,
+        );
+        x += w + 22.0;
+    }
+}
+
+fn draw_pin_tooltip(
+    painter: &egui::Painter,
+    map_rect: Rect,
+    pin_pos: Pos2,
+    p: &PhotoRecord,
+    pal: &Palette,
+) {
+    let line1 = p.file_name.clone();
+    let mut sub = Vec::new();
+    if let Some(city) = &p.location.city {
+        sub.push(city.clone());
+    }
+    if let Some(g) = &p.geo {
+        if sub.is_empty() {
+            sub.push(format!("{:.5}, {:.5}", g.lat, g.lon));
+        }
+        if let Some(alt) = g.altitude_m {
+            sub.push(format!("{alt:.0} m"));
+        }
+        if let Some(hd) = g.heading_deg {
+            sub.push(format!("{hd:.0}°"));
+        }
+    }
+    let line2 = sub.join(" · ");
+
+    let g1 = painter.layout_no_wrap(line1, FontId::proportional(11.5), pal.overlay_fg);
+    let g2 = painter.layout_no_wrap(line2, FontId::monospace(10.0), pal.muted);
+
+    let box_w = g1.size().x.max(g2.size().x) + 18.0;
+    let box_h = g1.size().y + g2.size().y + 14.0;
+    let mut min_x = pin_pos.x - box_w * 0.5;
+    let mut min_y = pin_pos.y - box_h - 14.0;
+    if min_y < map_rect.min.y + 42.0 {
+        min_y = pin_pos.y + 14.0;
+    }
+    min_x = min_x.clamp(map_rect.min.x + 8.0, (map_rect.max.x - box_w - 8.0).max(map_rect.min.x + 8.0));
+    let tip_rect = Rect::from_min_size(Pos2::new(min_x, min_y), Vec2::new(box_w, box_h));
+
+    painter.rect_filled(tip_rect, CornerRadius::same(7), pal.overlay_bg);
+    painter.rect_stroke(
+        tip_rect,
+        CornerRadius::same(7),
+        Stroke::new(1.0, pal.primary),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(tip_rect.min + Vec2::new(9.0, 6.0), g1, pal.overlay_fg);
+    painter.galley(tip_rect.min + Vec2::new(9.0, 22.0), g2, pal.muted);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -545,16 +712,18 @@ fn draw_single_pin(
     pointer: Option<Pos2>,
     hit_pin: &mut Option<PathBuf>,
     hovered_out: &mut Option<PathBuf>,
-) {
+) -> bool {
     let is_active = active_path == Some(&p.path);
     let is_hovered = hovered_path == Some(&p.path);
     let is_dirty = dirty_paths.contains(&p.path);
     let is_selected = selected_paths.contains(&p.path);
 
+    let mut ptr_hit = false;
     if let Some(ptr) = pointer {
-        if ptr.distance(screen) <= 10.5 {
+        if ptr.distance(screen) <= 11.0 {
             *hit_pin = Some(p.path.clone());
             *hovered_out = Some(p.path.clone());
+            ptr_hit = true;
         }
     }
 
@@ -567,17 +736,17 @@ fn draw_single_pin(
     };
     let radius = if is_active {
         7.5
-    } else if is_hovered || is_selected {
+    } else if is_hovered || is_selected || ptr_hit {
         6.5
     } else {
         5.2
     };
 
-    if is_active || is_hovered {
+    if is_active || is_hovered || ptr_hit {
         painter.circle_filled(
             screen,
-            radius + 5.0,
-            Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 70),
+            radius + 5.5,
+            Color32::from_rgba_unmultiplied(fill.r(), fill.g(), fill.b(), 74),
         );
     }
     painter.circle_filled(screen, radius, fill);
@@ -586,6 +755,7 @@ fn draw_single_pin(
         radius,
         Stroke::new(if is_active { 2.2 } else { 1.5 }, Color32::WHITE),
     );
+    ptr_hit
 }
 
 fn draw_fov_cone(
@@ -608,11 +778,11 @@ fn draw_fov_cone(
             origin.y + radius_px * (rad.sin() as f32),
         ));
     }
-    let fill = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 58);
-    let edge = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 190);
+    let fill = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 62);
+    let edge = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 200);
     painter.add(Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
     if pts.len() >= 3 {
-        painter.line_segment([origin, pts[1]], Stroke::new(1.5, edge));
-        painter.line_segment([origin, *pts.last().unwrap()], Stroke::new(1.5, edge));
+        painter.line_segment([origin, pts[1]], Stroke::new(1.6, edge));
+        painter.line_segment([origin, *pts.last().unwrap()], Stroke::new(1.6, edge));
     }
 }

@@ -16,20 +16,6 @@ impl Locale {
         }
     }
 
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Ru => "RU",
-            Self::En => "EN",
-        }
-    }
-
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::Ru => Self::En,
-            Self::En => Self::Ru,
-        }
-    }
-
     pub fn pick<'a>(self, ru: &'a str, en: &'a str) -> &'a str {
         match self {
             Self::Ru => ru,
@@ -65,6 +51,9 @@ impl Texts {
     pub fn filter_untagged(&self) -> &'static str {
         self.t("Без GPS", "No GPS")
     }
+    pub fn filter_dirty(&self) -> &'static str {
+        self.t("Изменённые", "Modified")
+    }
     pub fn view_grid(&self) -> &'static str {
         self.t("Сетка", "Grid")
     }
@@ -78,7 +67,7 @@ impl Texts {
         self.t("Города", "Geocode")
     }
     pub fn buddy_sync(&self) -> &'static str {
-        self.t("Пары RAW+JPG", "Buddy Sync")
+        self.t("Пары", "Buddy Sync")
     }
     pub fn export(&self) -> &'static str {
         self.t("Экспорт", "Export")
@@ -102,7 +91,7 @@ impl Texts {
         self.t("Спутник", "Satellite")
     }
     pub fn dark_osm(&self) -> &'static str {
-        self.t("Тёмная OSM", "Dark OSM")
+        self.t("Тёмная", "Dark")
     }
     pub fn topo(&self) -> &'static str {
         self.t("Топо", "Topo")
@@ -111,13 +100,13 @@ impl Texts {
         self.t("Все точки", "All Pins")
     }
     pub fn clustered(&self) -> &'static str {
-        self.t("Кластеры", "Clustered")
+        self.t("Кластеры", "Clusters")
     }
     pub fn click_to_tag(&self) -> &'static str {
         self.t("Клик = метка", "Click to Tag")
     }
     pub fn fit_pins(&self) -> &'static str {
-        self.t("Поместить", "Fit All")
+        self.t("Поместить", "Fit")
     }
     pub fn legend_saved(&self) -> &'static str {
         self.t("GPS сохранён", "Saved GPS")
@@ -129,22 +118,25 @@ impl Texts {
         self.t("Конус камеры", "FOV Cone")
     }
     pub fn copy_gps(&self) -> &'static str {
-        self.t("Копировать", "Copy GPS")
+        self.t("Копир.", "Copy")
     }
     pub fn paste_gps(&self) -> &'static str {
-        self.t("Вставить", "Smart Paste")
+        self.t("Вставить", "Paste")
     }
     pub fn clear_gps(&self) -> &'static str {
         self.t("Стереть GPS", "Clear GPS")
     }
     pub fn scrub_all(&self) -> &'static str {
-        self.t("Очистить локацию", "Scrub Location")
+        self.t("Сброс локации", "Scrub")
     }
     pub fn open_osm(&self) -> &'static str {
-        self.t("Открыть в OSM", "Open in OSM")
+        self.t("OSM", "OSM")
     }
-    pub fn all_tags_header(&self) -> &'static str {
-        self.t("Все теги EXIF / IPTC / XMP", "All EXIF / IPTC / XMP Tags")
+    pub fn tab_all_tags(&self) -> &'static str {
+        self.t("Все теги", "All Tags")
+    }
+    pub fn tab_edit_fields(&self) -> &'static str {
+        self.t("Локация и запись", "Location & Edit")
     }
 }
 
@@ -159,7 +151,8 @@ mod tests {
         assert_ne!(ru.open_folder(), en.open_folder());
         assert_ne!(ru.save(), en.save());
         assert_ne!(ru.all_pins(), en.all_pins());
-        assert_ne!(ru.all_tags_header(), en.all_tags_header());
+        assert_ne!(ru.tab_all_tags(), en.tab_all_tags());
+        assert_ne!(ru.tab_edit_fields(), en.tab_edit_fields());
         assert_eq!(Locale::from_str_loose("ru-RU"), Locale::Ru);
         assert_eq!(Locale::from_str_loose("en-US"), Locale::En);
     }

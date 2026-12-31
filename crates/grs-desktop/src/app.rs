@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Instant;
 
-use egui::{FontId, Key, Margin, RichText, Stroke, Ui, Vec2};
+use egui::{CornerRadius, CursorIcon, FontId, Key, Margin, RichText, Sense, Stroke, Ui, Vec2};
 use grs_core::{
     apply_metadata_batch, apply_patch_to_record, read_all_tags, read_photo_metadata,
     sync_buddy_files, BuddySyncOptions, ExifToolPool, FieldPatch, MetadataPatch, MetadataWriteJob,
@@ -14,15 +14,19 @@ use grs_geo::{
     export_photos_csv, export_photos_gpx, export_photos_kml, load_track, simplify_track,
     sync_photos_to_tracks, OfflineGeocoder, Track, TrackSyncOptions,
 };
-use grs_index::{CatalogDb, FileStat, UndoEntry};
+use grs_index::{CatalogDb, FavoriteLocation, FileStat, NewFavoriteLocation, UndoEntry};
 use grs_thumb::{ThumbEngine, ThumbVariant};
 use walkdir::WalkDir;
 
-use crate::grid::{show_photo_browser, SortBy, ViewMode};
+use crate::grid::{show_photo_browser, FormatQuickFilter, GpsQuickFilter, SortBy, ViewMode};
 use crate::i18n::{Locale, Texts};
 use crate::inspector::{show_inspector, InspectorDraft};
 use crate::map_view::{show_map_pane, MapState};
-use crate::theme::{contrast_ratio, CustomThemeSeeds, Palette, ThemeKind};
+use crate::theme::{
+    contrast_ratio, draw_close_glyph, draw_plus_glyph, draw_redo_glyph, draw_sidebar_glyph,
+    draw_undo_glyph, icon_toolbar_button, paint_brand_mark, pill_button, section_heading,
+    segmented_button, segmented_frame, small_icon_button, CustomThemeSeeds, Palette, ThemeKind,
+};
 use crate::thumbs::ThumbTextureManager;
 
 #[derive(Debug, Clone, Default)]
@@ -68,24 +72,6 @@ impl LaunchConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum GpsQuickFilter {
-    #[default]
-    All,
-    Tagged,
-    Untagged,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum FormatQuickFilter {
-    #[default]
-    All,
-    Jpeg,
-    Png,
-    Mp4,
-    Raw,
-}
-
 enum BgEvent {
     FolderLoaded {
         folder: Option<PathBuf>,
@@ -125,6 +111,7 @@ struct ViewKey {
     center: Option<PathBuf>,
     sort: SortBy,
     descending: bool,
+    dirty_count: usize,
 }
 
 pub struct GeoRustSetterApp {
@@ -132,6 +119,11 @@ pub struct GeoRustSetterApp {
     theme_kind: ThemeKind,
     custom_theme: CustomThemeSeeds,
     theme_applied: bool,
+
+    // Layout state
+    show_sidebar: bool,
+    map_split_ratio: f32,
+    last_grid_cols: usize,
 
     current_folder: Option<PathBuf>,
     visible: Arc<Vec<PhotoRecord>>,
@@ -155,8 +147,10 @@ pub struct GeoRustSetterApp {
     sort_by: SortBy,
     sort_desc: bool,
 
-    // Engines
+    // Engines & Persisted Favorites
     catalog: Arc<CatalogDb>,
+    favorites: Vec<FavoriteLocation>,
+    new_favorite_name: String,
     thumbs: ThumbTextureManager,
     geocoder: Option<Arc<OfflineGeocoder>>,
     exiftool: Option<Arc<ExifToolPool>>,
@@ -202,6 +196,7 @@ impl GeoRustSetterApp {
             CatalogDb::open(&data_dir.join("catalog.db"))
                 .unwrap_or_else(|_| CatalogDb::open_in_memory().expect("in-memory catalog")),
         );
+        let favorites = catalog.list_favorites().unwrap_or_default();
         let thumb_engine = Arc::new(
             ThumbEngine::open(&data_dir.join("thumbs.redb"))
                 .unwrap_or_else(|_| ThumbEngine::in_memory().expect("in-memory thumbs")),
@@ -237,6 +232,9 @@ impl GeoRustSetterApp {
             theme_kind,
             custom_theme,
             theme_applied: true,
+            show_sidebar: true,
+            map_split_ratio: 0.41,
+            last_grid_cols: 3,
             current_folder: None,
             visible: Arc::new(Vec::new()),
             tagged_count: 0,
@@ -257,6 +255,8 @@ impl GeoRustSetterApp {
             sort_by: SortBy::TakenAt,
             sort_desc: false,
             catalog,
+            favorites,
+            new_favorite_name: String::new(),
             thumbs: ThumbTextureManager::new(thumb_engine),
             geocoder: None,
             exiftool: None,
@@ -286,6 +286,46 @@ impl GeoRustSetterApp {
 
     fn push_toast(&mut self, text: impl Into<String>, is_error: bool) {
         self.toast_msg = Some((text.into(), is_error, Instant::now()));
+    }
+
+    fn pick_and_open_folder(&mut self, ctx: &egui::Context) {
+        if !self.dirty_patches.is_empty() || self.is_busy {
+            return;
+        }
+        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+            self.open_folder_async(ctx, dir);
+        }
+    }
+
+    fn pick_and_open_files(&mut self, ctx: &egui::Context) {
+        if !self.dirty_patches.is_empty() || self.is_busy {
+            return;
+        }
+        let txt = Texts(self.locale);
+        if let Some(files) = rfd::FileDialog::new()
+            .add_filter(
+                txt.t(
+                    "Все медиа (JPEG, PNG, MP4, RAW)",
+                    "All Media (JPEG, PNG, MP4, RAW)",
+                ),
+                &[
+                    "jpg", "jpeg", "jpe", "png", "mp4", "mov", "m4v", "dng", "cr2", "cr3", "nef",
+                    "arw", "raf", "orf", "rw2", "pef", "tif", "tiff", "webp", "heic", "avif",
+                ],
+            )
+            .add_filter("JPEG", &["jpg", "jpeg", "jpe"])
+            .add_filter("PNG", &["png"])
+            .add_filter("MP4 / MOV", &["mp4", "mov", "m4v"])
+            .add_filter(
+                "RAW",
+                &[
+                    "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef",
+                ],
+            )
+            .pick_files()
+        {
+            self.open_files_async(ctx, files);
+        }
     }
 
     fn open_folder_async(&mut self, ctx: &egui::Context, folder: PathBuf) {
@@ -449,6 +489,19 @@ impl GeoRustSetterApp {
         });
     }
 
+    fn select_single_photo(&mut self, ctx: &egui::Context, photo: &PhotoRecord, focus_map: bool) {
+        self.selected_paths.clear();
+        self.selected_paths.insert(photo.path.clone());
+        self.active_path = Some(photo.path.clone());
+        self.inspector_draft.load_from(photo);
+        if focus_map {
+            if let Some(g) = &photo.geo {
+                self.map_state.focus_lat_lon(g.lat, g.lon, None);
+            }
+        }
+        self.request_all_tags_if_needed(ctx);
+    }
+
     fn poll_bg(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.bg_rx.try_recv() {
             match ev {
@@ -477,10 +530,11 @@ impl GeoRustSetterApp {
                         })
                         .or_else(|| self.photos.iter().find(|p| p.geo.is_some()))
                         .or_else(|| self.photos.first())
+                        .cloned()
                     {
                         self.active_path = Some(first.path.clone());
                         self.selected_paths.insert(first.path.clone());
-                        self.inspector_draft.load_from(first);
+                        self.inspector_draft.load_from(&first);
                         if let Some(g) = &first.geo {
                             self.map_state.focus_lat_lon(g.lat, g.lon, Some(10.0));
                         }
@@ -773,6 +827,64 @@ impl GeoRustSetterApp {
         );
     }
 
+    fn save_current_favorite(&mut self) {
+        let name = self.new_favorite_name.trim().to_string();
+        let active_eff = self
+            .active_path
+            .as_ref()
+            .and_then(|ap| self.photos.iter().find(|p| &p.path == ap))
+            .map(|p| self.effective_photo(p));
+
+        let (lat, lon, alt, loc) = if let Some(ref p) = active_eff {
+            if let Some(ref g) = p.geo {
+                (g.lat, g.lon, g.altitude_m, Some(p.location.clone()))
+            } else {
+                let c = self.map_state.current_center();
+                (c.y(), c.x(), None, None)
+            }
+        } else {
+            let c = self.map_state.current_center();
+            (c.y(), c.x(), None, None)
+        };
+
+        let final_name = if !name.is_empty() {
+            name
+        } else if let Some(city) = loc.as_ref().and_then(|l| l.city.clone()) {
+            city
+        } else {
+            format!("{lat:.4}, {lon:.4}")
+        };
+
+        let new_fav = NewFavoriteLocation {
+            name: final_name,
+            lat,
+            lon,
+            altitude_m: alt,
+            radius_m: 500.0,
+            sublocation: loc.as_ref().and_then(|l| l.sublocation.clone()),
+            city: loc.as_ref().and_then(|l| l.city.clone()),
+            state: loc.as_ref().and_then(|l| l.state.clone()),
+            country: loc.as_ref().and_then(|l| l.country.clone()),
+            country_code: loc.as_ref().and_then(|l| l.country_code.clone()),
+        };
+
+        match self.catalog.create_favorite(&new_fav) {
+            Ok(created) => {
+                self.new_favorite_name.clear();
+                self.favorites = self.catalog.list_favorites().unwrap_or_default();
+                self.push_toast(
+                    format!(
+                        "{}: {}",
+                        Texts(self.locale).t("Место сохранено", "Saved favorite"),
+                        created.name
+                    ),
+                    false,
+                );
+            }
+            Err(e) => self.push_toast(e.to_string(), true),
+        }
+    }
+
     fn filtered_effective_photos(&self) -> Vec<PhotoRecord> {
         let needle = self.search_text.trim().to_lowercase();
         let active_geo = if self.nearby_50km {
@@ -792,6 +904,7 @@ impl GeoRustSetterApp {
                 GpsQuickFilter::All => true,
                 GpsQuickFilter::Tagged => p.geo.is_some(),
                 GpsQuickFilter::Untagged => p.geo.is_none(),
+                GpsQuickFilter::Dirty => self.dirty_patches.contains_key(&p.path),
             })
             .filter(|p| match self.format_filter {
                 FormatQuickFilter::All => true,
@@ -876,7 +989,7 @@ impl eframe::App for GeoRustSetterApp {
         }
         let txt = Texts(self.locale);
 
-        // Handle OS window drag-and-drop (folder, JPEG/PNG/MP4/RAW files, or GPX/KML/FIT/NMEA track!)
+        // Handle OS window drag-and-drop
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
                 .dropped_files
@@ -911,7 +1024,36 @@ impl eframe::App for GeoRustSetterApp {
             ui.disable();
         }
 
-        // Global keyboard shortcuts (Ctrl+S save, Space preview, Escape close)
+        let key = ViewKey {
+            search: self.search_text.clone(),
+            gps: self.gps_filter,
+            format: self.format_filter,
+            min_rating: self.min_rating,
+            nearby: self.nearby_50km,
+            center: self.nearby_50km.then(|| self.active_path.clone()).flatten(),
+            sort: self.sort_by,
+            descending: self.sort_desc,
+            dirty_count: self.dirty_patches.len(),
+        };
+        if self.view_key.as_ref() != Some(&key) {
+            self.tagged_count = self
+                .photos
+                .iter()
+                .filter(|p| {
+                    if self.dirty_patches.contains_key(&p.path) {
+                        self.effective_photo(p).geo.is_some()
+                    } else {
+                        p.geo.is_some()
+                    }
+                })
+                .count();
+            self.visible = Arc::new(self.filtered_effective_photos());
+            self.view_key = Some(key);
+        }
+        let visible_photos = Arc::clone(&self.visible);
+        let dirty_set: HashSet<PathBuf> = self.dirty_patches.keys().cloned().collect();
+
+        // Global keyboard shortcuts & full arrow-key grid/table navigation
         if !ctx.egui_wants_keyboard_input() && !self.is_busy {
             if ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(Key::S)) {
                 self.save_dirty_async(&ctx);
@@ -921,6 +1063,37 @@ impl eframe::App for GeoRustSetterApp {
             }
             if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::Y)) {
                 self.replay_history(&ctx, true);
+            }
+            if ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(Key::A)) {
+                self.selected_paths = visible_photos.iter().map(|p| p.path.clone()).collect();
+            }
+            if !visible_photos.is_empty() && !self.show_theme_modal && !self.show_gpx_modal {
+                let cols = self.last_grid_cols.max(1);
+                let cur_idx = self
+                    .active_path
+                    .as_ref()
+                    .and_then(|ap| visible_photos.iter().position(|p| &p.path == ap));
+                let next_idx = if ctx.input(|i| i.key_pressed(Key::ArrowRight)) {
+                    Some(cur_idx.map_or(0, |i| (i + 1).min(visible_photos.len() - 1)))
+                } else if ctx.input(|i| i.key_pressed(Key::ArrowLeft)) {
+                    Some(cur_idx.map_or(0, |i| i.saturating_sub(1)))
+                } else if ctx.input(|i| i.key_pressed(Key::ArrowDown)) {
+                    Some(cur_idx.map_or(0, |i| (i + cols).min(visible_photos.len() - 1)))
+                } else if ctx.input(|i| i.key_pressed(Key::ArrowUp)) {
+                    Some(cur_idx.map_or(0, |i| i.saturating_sub(cols)))
+                } else if ctx.input(|i| i.key_pressed(Key::Home)) {
+                    Some(0)
+                } else if ctx.input(|i| i.key_pressed(Key::End)) {
+                    Some(visible_photos.len() - 1)
+                } else {
+                    None
+                };
+                if let Some(idx) = next_idx {
+                    let target = visible_photos[idx].clone();
+                    if self.active_path.as_ref() != Some(&target.path) {
+                        self.select_single_photo(&ctx, &target, true);
+                    }
+                }
             }
             if ctx.input(|i| i.key_pressed(Key::Space)) {
                 if let Some(photo) = self
@@ -944,98 +1117,81 @@ impl eframe::App for GeoRustSetterApp {
             }
         }
 
-        let key = ViewKey {
-            search: self.search_text.clone(),
-            gps: self.gps_filter,
-            format: self.format_filter,
-            min_rating: self.min_rating,
-            nearby: self.nearby_50km,
-            center: self.nearby_50km.then(|| self.active_path.clone()).flatten(),
-            sort: self.sort_by,
-            descending: self.sort_desc,
-        };
-        if self.view_key.as_ref() != Some(&key) {
-            self.tagged_count = self
-                .photos
-                .iter()
-                .filter(|p| {
-                    if self.dirty_patches.contains_key(&p.path) {
-                        self.effective_photo(p).geo.is_some()
-                    } else {
-                        p.geo.is_some()
-                    }
-                })
-                .count();
-            self.visible = Arc::new(self.filtered_effective_photos());
-            self.view_key = Some(key);
-        }
-        let visible_photos = Arc::clone(&self.visible);
-        let dirty_set: HashSet<PathBuf> = self.dirty_patches.keys().cloned().collect();
-
-        // 1. TOP TOOLBAR
+        // 1. CLEAN SINGLE-ROW TOP APP BAR (Zero clutter, clear visual hierarchy!)
         egui::Panel::top("grs_top_toolbar")
             .frame(
                 egui::Frame::NONE
                     .fill(pal.surface)
-                    .inner_margin(Margin::symmetric(10, 6))
+                    .inner_margin(Margin::symmetric(12, 8))
                     .stroke(Stroke::new(1.0, pal.border)),
             )
             .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
 
+                    // Brand Mark + Wordmark
+                    let (logo_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::hover());
+                    paint_brand_mark(
+                        ui.painter(),
+                        logo_rect.center(),
+                        9.0,
+                        pal.primary,
+                        pal.tagged,
+                    );
                     ui.label(
                         RichText::new("GeoRustSetter")
-                            .size(13.5)
+                            .size(14.0)
                             .strong()
-                            .color(pal.primary),
+                            .color(pal.fg),
                     );
+                    ui.add_space(2.0);
+
+                    // Collapsible Sidebar toggle
+                    if icon_toolbar_button(
+                        ui,
+                        true,
+                        self.show_sidebar,
+                        txt.t("Боковая панель фильтров и избранного", "Toggle sidebar"),
+                        &pal,
+                        draw_sidebar_glyph,
+                    )
+                    .clicked()
+                    {
+                        self.show_sidebar = !self.show_sidebar;
+                    }
+
                     ui.separator();
 
+                    // File & History Group
                     let can_open = self.dirty_patches.is_empty() && !self.is_busy;
                     if ui
-                        .add_enabled(can_open, egui::Button::new(txt.open_folder()))
+                        .add_enabled(
+                            can_open,
+                            egui::Button::new(RichText::new(txt.open_folder()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
                     {
-                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                            self.open_folder_async(&ctx, dir);
-                        }
-                    }
-                    if ui
-                        .add_enabled(can_open, egui::Button::new(txt.select_files()))
-                        .clicked()
-                    {
-                        if let Some(files) = rfd::FileDialog::new()
-                            .add_filter(
-                                txt.t(
-                                    "Все медиа (JPEG, PNG, MP4, RAW)",
-                                    "All Media (JPEG, PNG, MP4, RAW)",
-                                ),
-                                &[
-                                    "jpg", "jpeg", "jpe", "png", "mp4", "mov", "m4v", "dng", "cr2",
-                                    "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "tif", "tiff",
-                                    "webp", "heic", "avif",
-                                ],
-                            )
-                            .add_filter("JPEG", &["jpg", "jpeg", "jpe"])
-                            .add_filter("PNG", &["png"])
-                            .add_filter("MP4 / MOV", &["mp4", "mov", "m4v"])
-                            .add_filter(
-                                "RAW",
-                                &[
-                                    "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef",
-                                ],
-                            )
-                            .pick_files()
-                        {
-                            self.open_files_async(&ctx, files);
-                        }
+                        self.pick_and_open_folder(&ctx);
                     }
                     if ui
                         .add_enabled(
                             can_open,
-                            egui::Button::selectable(self.recursive, txt.flat_mode()),
+                            egui::Button::new(RichText::new(txt.select_files()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
                         )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        self.pick_and_open_files(&ctx);
+                    }
+                    if ui
+                        .add_enabled_ui(can_open, |ui| {
+                            pill_button(ui, self.recursive, txt.flat_mode(), pal.primary, &pal)
+                        })
+                        .inner
                         .clicked()
                     {
                         self.recursive = !self.recursive;
@@ -1044,53 +1200,70 @@ impl eframe::App for GeoRustSetterApp {
                         }
                     }
 
-                    ui.separator();
-                    for (f, lbl) in [
-                        (GpsQuickFilter::All, txt.filter_all()),
-                        (GpsQuickFilter::Tagged, txt.filter_tagged()),
-                        (GpsQuickFilter::Untagged, txt.filter_untagged()),
-                    ] {
-                        if ui.selectable_label(self.gps_filter == f, lbl).clicked() {
-                            self.gps_filter = f;
-                        }
+                    let hist = self.catalog.history_status().unwrap_or_default();
+                    if icon_toolbar_button(
+                        ui,
+                        can_open && hist.can_undo,
+                        false,
+                        &format!("{} (Ctrl+Z)", txt.undo()),
+                        &pal,
+                        draw_undo_glyph,
+                    )
+                    .clicked()
+                    {
+                        self.replay_history(&ctx, false);
+                    }
+                    if icon_toolbar_button(
+                        ui,
+                        can_open && hist.can_redo,
+                        false,
+                        &format!("{} (Ctrl+Y)", txt.redo()),
+                        &pal,
+                        draw_redo_glyph,
+                    )
+                    .clicked()
+                    {
+                        self.replay_history(&ctx, true);
                     }
 
                     ui.separator();
-                    for (ff, lbl) in [
-                        (FormatQuickFilter::All, txt.t("Все типы", "Any")),
-                        (FormatQuickFilter::Jpeg, "JPEG"),
-                        (FormatQuickFilter::Png, "PNG"),
-                        (FormatQuickFilter::Mp4, "MP4"),
-                        (FormatQuickFilter::Raw, "RAW"),
-                    ] {
-                        if ui.selectable_label(self.format_filter == ff, lbl).clicked() {
-                            self.format_filter = ff;
-                        }
-                    }
 
-                    ui.separator();
+                    // Workflow Tools Group
                     if ui
-                        .selectable_label(self.view_mode == ViewMode::Grid, txt.view_grid())
+                        .add(
+                            egui::Button::new(RichText::new(txt.gpx_sync()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
                     {
-                        self.view_mode = ViewMode::Grid;
-                    }
-                    if ui
-                        .selectable_label(self.view_mode == ViewMode::Table, txt.view_table())
-                        .clicked()
-                    {
-                        self.view_mode = ViewMode::Table;
-                    }
-
-                    ui.separator();
-                    if ui.button(txt.gpx_sync()).clicked() {
                         self.show_gpx_modal = true;
                     }
-                    if ui.button(txt.geocode_offline()).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(txt.geocode_offline()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text(txt.t(
+                            "Офлайн-геокодирование городов по координатам (<1 мкс/кадр)",
+                            "Offline reverse geocoding (<1 µs/photo)",
+                        ))
+                        .clicked()
+                    {
                         self.run_offline_geocode();
                     }
                     if ui
-                        .add_enabled(can_open, egui::Button::new(txt.buddy_sync()))
+                        .add_enabled(
+                            can_open && self.current_folder.is_some(),
+                            egui::Button::new(RichText::new(txt.buddy_sync()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .on_hover_text(txt.t(
+                            "Синхронизация GPS между парами RAW + JPEG",
+                            "Sync GPS between RAW + JPEG buddy pairs",
+                        ))
                         .clicked()
                     {
                         if let Some(dir) = self.current_folder.clone() {
@@ -1098,7 +1271,7 @@ impl eframe::App for GeoRustSetterApp {
                                 Ok(rep) => {
                                     self.push_toast(
                                         format!(
-                                            "{}: {} pairs ({} ms)",
+                                            "{}: {} ({} ms)",
                                             txt.buddy_sync(),
                                             rep.files_updated,
                                             rep.elapsed_ms
@@ -1111,7 +1284,14 @@ impl eframe::App for GeoRustSetterApp {
                             }
                         }
                     }
-                    if ui.button(txt.export()).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(txt.export()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         if let Some(save_path) = rfd::FileDialog::new()
                             .set_file_name("georustsetter_export.gpx")
                             .add_filter("GPX 1.1", &["gpx"])
@@ -1150,41 +1330,60 @@ impl eframe::App for GeoRustSetterApp {
                         }
                     }
 
-                    // Right-aligned Save + Theme + RU/EN switcher
+                    // Right-aligned Primary Save CTA + Theme + RU/EN Segmented Switch
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+
+                        segmented_frame(&pal).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            if segmented_button(ui, self.locale == Locale::En, "EN", &pal).clicked()
+                            {
+                                self.locale = Locale::En;
+                            }
+                            if segmented_button(ui, self.locale == Locale::Ru, "RU", &pal).clicked()
+                            {
+                                self.locale = Locale::Ru;
+                            }
+                        });
+
                         if ui
-                            .button(
-                                RichText::new(self.locale.code())
-                                    .strong()
-                                    .color(pal.primary),
+                            .add(
+                                egui::Button::new(RichText::new(txt.theme()).size(12.0))
+                                    .min_size(Vec2::new(0.0, 26.0)),
                             )
+                            .on_hover_cursor(CursorIcon::PointingHand)
                             .clicked()
                         {
-                            self.locale = self.locale.toggle();
-                        }
-                        if ui.button(txt.theme()).clicked() {
                             self.show_theme_modal = !self.show_theme_modal;
                         }
+
                         let dirty_n = self.dirty_patches.len();
                         let save_lbl = if dirty_n > 0 {
                             format!("{} ({dirty_n})", txt.save())
                         } else {
                             txt.save().to_string()
                         };
-                        let save_btn = egui::Button::new(RichText::new(save_lbl).strong().color(
-                            if dirty_n > 0 {
-                                pal.on_primary
-                            } else {
-                                pal.muted
-                            },
+                        let save_btn = egui::Button::new(
+                            RichText::new(save_lbl)
+                                .size(12.0)
+                                .strong()
+                                .color(if dirty_n > 0 {
+                                    pal.on_primary
+                                } else {
+                                    pal.muted
+                                }),
+                        )
+                        .fill(if dirty_n > 0 { pal.primary } else { pal.card })
+                        .stroke(Stroke::new(
+                            1.0,
+                            if dirty_n > 0 { pal.primary } else { pal.border },
                         ))
-                        .fill(if dirty_n > 0 {
-                            pal.primary
-                        } else {
-                            pal.card
-                        });
+                        .corner_radius(CornerRadius::same(6))
+                        .min_size(Vec2::new(0.0, 26.0));
                         if ui
                             .add_enabled(dirty_n > 0 && !self.is_busy, save_btn)
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .on_hover_text("Ctrl+S")
                             .clicked()
                         {
                             self.save_dirty_async(&ctx);
@@ -1198,7 +1397,7 @@ impl eframe::App for GeoRustSetterApp {
             .frame(
                 egui::Frame::NONE
                     .fill(pal.surface)
-                    .inner_margin(Margin::symmetric(10, 4))
+                    .inner_margin(Margin::symmetric(12, 5))
                     .stroke(Stroke::new(1.0, pal.border)),
             )
             .show(ui, |ui| {
@@ -1207,7 +1406,8 @@ impl eframe::App for GeoRustSetterApp {
                     let stats = self.thumbs.engine().cache_stats();
                     ui.label(
                         RichText::new(format!(
-                            "Rust · {threads}T · {}: {} · {}: {} {} ({} {}) · GPU/redb: {} {}",
+                            "Rust Native · {threads} {} · {}: {} · {}: {} {} ({} {}) · {} redb: {}",
+                            txt.t("потоков", "threads"),
                             txt.t("Кадров", "Photos"),
                             self.photos.len(),
                             txt.t("Скан", "Scan"),
@@ -1215,8 +1415,8 @@ impl eframe::App for GeoRustSetterApp {
                             txt.t("мс", "ms"),
                             self.last_warm_hits,
                             txt.t("из кэша", "cached"),
+                            txt.t("кэш", "cache"),
                             stats.ram_hits + stats.disk_hits,
-                            txt.t("попаданий", "hits")
                         ))
                         .font(FontId::monospace(10.5))
                         .color(pal.muted),
@@ -1240,11 +1440,16 @@ impl eframe::App for GeoRustSetterApp {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.label(RichText::new(msg).size(11.0).color(if *is_err {
-                                        pal.danger
-                                    } else {
-                                        pal.tagged
-                                    }));
+                                    ui.label(
+                                        RichText::new(msg)
+                                            .size(11.0)
+                                            .strong()
+                                            .color(if *is_err {
+                                                pal.danger
+                                            } else {
+                                                pal.tagged
+                                            }),
+                                    );
                                 },
                             );
                         }
@@ -1252,232 +1457,438 @@ impl eframe::App for GeoRustSetterApp {
                 });
             });
 
-        // 3. LEFT COMPACT SIDEBAR (Filters, Search, Tracks, Quick Actions)
-        egui::Panel::left("grs_sidebar")
-            .default_size(205.0)
-            .size_range(175.0..=280.0)
-            .frame(
-                egui::Frame::NONE
-                    .fill(pal.surface)
-                    .inner_margin(Margin::symmetric(8, 8))
-                    .stroke(Stroke::new(1.0, pal.border)),
-            )
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.label(
-                        RichText::new(txt.t("Поиск", "Search"))
-                            .size(11.5)
-                            .strong()
-                            .color(pal.fg),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.search_text)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(txt.t("Файл, город, камера...", "File, city, camera...")),
-                    );
-                    ui.add_space(6.0);
+        // 3. COLLAPSIBLE LEFT NAVIGATOR SIDEBAR
+        if self.show_sidebar {
+            egui::Panel::left("grs_sidebar")
+                .default_size(224.0)
+                .size_range(190.0..=280.0)
+                .frame(
+                    egui::Frame::NONE
+                        .fill(pal.surface)
+                        .inner_margin(Margin::symmetric(10, 10))
+                        .stroke(Stroke::new(1.0, pal.border)),
+                )
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("grs_sidebar_scroll")
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 8.0;
 
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(txt.t("Рейтинг", "Rating"))
-                                .size(11.5)
-                                .color(pal.muted),
-                        );
-                        for r in 0..=5_i8 {
-                            let lbl = if r == 0 {
-                                txt.t("Все", "All")
-                            } else {
-                                ["", "1", "2", "3", "4", "5"][r as usize]
-                            };
-                            let col = if r == self.min_rating {
-                                pal.on_primary
-                            } else if r > 0 && r <= self.min_rating {
-                                pal.dirty
-                            } else {
-                                pal.fg
-                            };
-                            if ui
-                                .selectable_label(
-                                    self.min_rating == r,
-                                    RichText::new(lbl).color(col),
+                            // Search with inline clear button
+                            section_heading(ui, txt.t("Поиск", "Search"), &pal);
+                            ui.horizontal(|ui| {
+                                let has_q = !self.search_text.is_empty();
+                                let w = (ui.available_width() - if has_q { 28.0 } else { 0.0 })
+                                    .max(100.0);
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut self.search_text)
+                                        .desired_width(w)
+                                        .hint_text(txt.t(
+                                            "Файл, город, камера...",
+                                            "File, city, camera...",
+                                        )),
+                                );
+                                if has_q
+                                    && ui
+                                        .add(
+                                            egui::Button::new("×")
+                                                .min_size(Vec2::new(22.0, 22.0)),
+                                        )
+                                        .on_hover_cursor(CursorIcon::PointingHand)
+                                        .clicked()
+                                {
+                                    self.search_text.clear();
+                                }
+                            });
+
+                            ui.separator();
+
+                            // Library Facets with live right-aligned counts
+                            section_heading(ui, txt.t("Библиотека", "Library"), &pal);
+                            if let Some(dir) = &self.current_folder {
+                                ui.label(
+                                    RichText::new(
+                                        dir.file_name()
+                                            .unwrap_or(dir.as_os_str())
+                                            .to_string_lossy(),
+                                    )
+                                    .font(FontId::monospace(11.0))
+                                    .color(pal.primary),
                                 )
-                                .clicked()
-                            {
-                                self.min_rating = r;
+                                .on_hover_text(dir.display().to_string());
                             }
-                        }
-                    });
-                    ui.checkbox(
-                        &mut self.nearby_50km,
-                        txt.t("Рядом (≤ 50 км)", "Nearby (≤ 50 km)"),
-                    );
-                    ui.separator();
+                            let total_n = self.photos.len();
+                            let tagged_n = self.tagged_count;
+                            let untagged_n = total_n.saturating_sub(tagged_n);
+                            let dirty_n = self.dirty_patches.len();
 
-                    // Folder Summary
-                    ui.label(
-                        RichText::new(txt.t("Сводка папки", "Folder Summary"))
-                            .size(11.5)
-                            .strong()
-                            .color(pal.fg),
-                    );
-                    if let Some(dir) = &self.current_folder {
-                        ui.label(
-                            RichText::new(
-                                dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy(),
-                            )
-                            .font(FontId::monospace(11.0))
-                            .color(pal.muted),
-                        )
-                        .on_hover_text(dir.display().to_string());
-                    }
-                    let tagged = self.tagged_count;
-                    let untagged = self.photos.len().saturating_sub(tagged);
-                    ui.label(
-                        RichText::new(format!(
-                            "● {}: {tagged}  ○ {}: {untagged}",
-                            txt.t("С GPS", "Tagged"),
-                            txt.t("Без GPS", "No GPS")
-                        ))
-                        .size(11.0)
-                        .color(pal.tagged),
-                    );
-                    ui.separator();
-
-                    ui.horizontal_wrapped(|ui| {
-                        let status = self.catalog.history_status().unwrap_or_default();
-                        let enabled = self.dirty_patches.is_empty() && !self.is_busy;
-                        for (redo, available, label, shortcut) in [
-                            (false, status.can_undo, txt.undo(), "Ctrl+Z"),
-                            (true, status.can_redo, txt.redo(), "Ctrl+Y"),
-                        ] {
-                            if ui
-                                .add_enabled(enabled && available, egui::Button::new(label).small())
-                                .on_hover_text(shortcut)
-                                .clicked()
-                            {
-                                self.replay_history(&ctx, redo);
-                            }
-                        }
-                    });
-
-                    // Quick Copy / Paste Metadata across photos
-                    ui.label(
-                        RichText::new(txt.t("Пакетные действия", "Batch Actions"))
-                            .size(11.5)
-                            .strong()
-                            .color(pal.fg),
-                    );
-                    ui.horizontal(|ui| {
-                        if ui
-                            .small_button(txt.t("Выбрать все", "Select All"))
-                            .clicked()
-                        {
-                            self.selected_paths =
-                                visible_photos.iter().map(|p| p.path.clone()).collect();
-                        }
-                        if ui.small_button(txt.t("Снять", "Clear")).clicked() {
-                            self.selected_paths.clear();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.small_button(txt.t("Копир. теги", "Copy Meta")).clicked() {
-                            if let Some(ap) = &self.active_path {
-                                if let Some(base) = self.photos.iter().find(|p| &p.path == ap) {
-                                    let eff = self.effective_photo(base);
-                                    let mut p = MetadataPatch::default();
-                                    if let Some(g) = eff.geo {
-                                        p.lat = FieldPatch::Set(g.lat);
-                                        p.lon = FieldPatch::Set(g.lon);
-                                        if let Some(a) = g.altitude_m {
-                                            p.altitude_m = FieldPatch::Set(a);
-                                        }
-                                        if let Some(h) = g.heading_deg {
-                                            p.heading_deg = FieldPatch::Set(h);
-                                        }
-                                    }
-                                    if let Some(c) = eff.location.city {
-                                        p.city = FieldPatch::Set(c);
-                                    }
-                                    if let Some(s) = eff.location.state {
-                                        p.state = FieldPatch::Set(s);
-                                    }
-                                    if let Some(co) = eff.location.country {
-                                        p.country = FieldPatch::Set(co);
-                                    }
-                                    if let Some(cc) = eff.location.country_code {
-                                        p.country_code = FieldPatch::Set(cc);
-                                    }
-                                    self.copied_patch = Some(p);
-                                    self.push_toast(
-                                        txt.t("Метаданные скопированы", "Metadata copied"),
-                                        false,
-                                    );
+                            for (facet, label, count, dot_col) in [
+                                (GpsQuickFilter::All, txt.t("Все кадры", "All Photos"), total_n, pal.primary),
+                                (GpsQuickFilter::Tagged, txt.filter_tagged(), tagged_n, pal.tagged),
+                                (GpsQuickFilter::Untagged, txt.filter_untagged(), untagged_n, pal.muted),
+                                (GpsQuickFilter::Dirty, txt.filter_dirty(), dirty_n, pal.dirty),
+                            ] {
+                                let active = self.gps_filter == facet;
+                                let (rect, resp) = ui.allocate_exact_size(
+                                    Vec2::new(ui.available_width(), 26.0),
+                                    Sense::click(),
+                                );
+                                let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+                                let bg = if active {
+                                    pal.pill_active_bg
+                                } else if resp.hovered() {
+                                    pal.card_hover
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                };
+                                let stroke = if active {
+                                    Stroke::new(1.0, pal.primary)
+                                } else {
+                                    Stroke::NONE
+                                };
+                                ui.painter().rect(
+                                    rect,
+                                    CornerRadius::same(6),
+                                    bg,
+                                    stroke,
+                                    egui::StrokeKind::Inside,
+                                );
+                                let cy = rect.center().y;
+                                ui.painter().circle_filled(
+                                    egui::pos2(rect.min.x + 11.0, cy),
+                                    3.5,
+                                    dot_col,
+                                );
+                                ui.painter().text(
+                                    egui::pos2(rect.min.x + 22.0, cy),
+                                    egui::Align2::LEFT_CENTER,
+                                    label,
+                                    FontId::proportional(11.5),
+                                    if active { pal.fg } else { pal.muted },
+                                );
+                                ui.painter().text(
+                                    egui::pos2(rect.max.x - 8.0, cy),
+                                    egui::Align2::RIGHT_CENTER,
+                                    count.to_string(),
+                                    FontId::monospace(11.0),
+                                    if active { pal.fg } else { pal.muted },
+                                );
+                                if resp.clicked() {
+                                    self.gps_filter = facet;
                                 }
                             }
-                        }
-                        if ui
-                            .add_enabled(
-                                self.copied_patch.is_some(),
-                                egui::Button::new(txt.t("Вставить", "Paste")).small(),
-                            )
-                            .clicked()
-                        {
-                            if let Some(cp) = self.copied_patch.clone() {
-                                self.stage_patch_for_targets(cp);
-                            }
-                        }
-                    });
-                    ui.separator();
 
-                    // Loaded GPX Tracks
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(txt.t("Треки GPX", "GPX Tracks"))
-                                .size(11.5)
-                                .strong()
-                                .color(pal.fg),
-                        );
-                        if ui.small_button("+").clicked() {
-                            if let Some(f) = rfd::FileDialog::new()
-                                .add_filter(
-                                    "GPS Tracks",
-                                    &["gpx", "kml", "kmz", "fit", "nmea", "log"],
-                                )
-                                .pick_file()
-                            {
-                                self.load_track_async(&ctx, f);
-                            }
-                        }
-                    });
-                    if self.tracks_full.is_empty() {
-                        ui.label(
-                            RichText::new(
-                                txt.t("Нет треков (перетащите .gpx)", "No tracks (drop .gpx)"),
-                            )
-                            .size(10.5)
-                            .color(pal.muted),
-                        );
-                    } else {
-                        for tr in &self.tracks_full {
-                            ui.label(
-                                RichText::new(format!(
-                                    "• {} ({} {})",
-                                    tr.name,
-                                    tr.point_count(),
-                                    txt.t("точек", "pts")
-                                ))
-                                .size(10.5)
-                                .color(pal.primary),
+                            ui.separator();
+
+                            // Rating & Proximity Filters (horizontal segmented strip, zero tofu!)
+                            section_heading(ui, txt.t("Рейтинг и радиус", "Rating & Radius"), &pal);
+                            segmented_frame(&pal).show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 2.0;
+                                    for (r, lbl) in [
+                                        (0_i8, txt.t("Все", "Any")),
+                                        (3_i8, "3+"),
+                                        (4_i8, "4+"),
+                                        (5_i8, "5"),
+                                    ] {
+                                        if segmented_button(ui, self.min_rating == r, lbl, &pal)
+                                            .clicked()
+                                        {
+                                            self.min_rating = r;
+                                        }
+                                    }
+                                });
+                            });
+                            ui.checkbox(
+                                &mut self.nearby_50km,
+                                txt.t("Рядом (≤ 50 км)", "Nearby (≤ 50 km)"),
                             );
-                        }
-                    }
-                });
-            });
 
-        // 4. RIGHT PANEL (Interactive Native Map on top + Full Highlighted EXIF/IPTC/XMP Inspector below!)
+                            ui.separator();
+
+                            // Batch & Clipboard 2x2 Action Grid
+                            section_heading(ui, txt.t("Пакетно", "Batch"), &pal);
+                            let half_w = ((ui.available_width() - 6.0) * 0.5).max(76.0);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(txt.t("Выбрать все", "Select All"))
+                                                .size(11.0),
+                                        )
+                                        .min_size(Vec2::new(half_w, 25.0)),
+                                    )
+                                    .on_hover_cursor(CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    self.selected_paths =
+                                        visible_photos.iter().map(|p| p.path.clone()).collect();
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(txt.t("Снять", "Clear")).size(11.0),
+                                        )
+                                        .min_size(Vec2::new(half_w, 25.0)),
+                                    )
+                                    .on_hover_cursor(CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    self.selected_paths.clear();
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(txt.t("Копир. теги", "Copy Meta"))
+                                                .size(11.0),
+                                        )
+                                        .min_size(Vec2::new(half_w, 25.0)),
+                                    )
+                                    .on_hover_cursor(CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    if let Some(ap) = &self.active_path {
+                                        if let Some(base) =
+                                            self.photos.iter().find(|p| &p.path == ap)
+                                        {
+                                            let eff = self.effective_photo(base);
+                                            let mut p = MetadataPatch::default();
+                                            if let Some(g) = eff.geo {
+                                                p.lat = FieldPatch::Set(g.lat);
+                                                p.lon = FieldPatch::Set(g.lon);
+                                                if let Some(a) = g.altitude_m {
+                                                    p.altitude_m = FieldPatch::Set(a);
+                                                }
+                                                if let Some(h) = g.heading_deg {
+                                                    p.heading_deg = FieldPatch::Set(h);
+                                                }
+                                            }
+                                            if let Some(c) = eff.location.city {
+                                                p.city = FieldPatch::Set(c);
+                                            }
+                                            if let Some(s) = eff.location.state {
+                                                p.state = FieldPatch::Set(s);
+                                            }
+                                            if let Some(co) = eff.location.country {
+                                                p.country = FieldPatch::Set(co);
+                                            }
+                                            if let Some(cc) = eff.location.country_code {
+                                                p.country_code = FieldPatch::Set(cc);
+                                            }
+                                            self.copied_patch = Some(p);
+                                            self.push_toast(
+                                                txt.t("Метаданные скопированы", "Metadata copied"),
+                                                false,
+                                            );
+                                        }
+                                    }
+                                }
+                                if ui
+                                    .add_enabled(
+                                        self.copied_patch.is_some(),
+                                        egui::Button::new(
+                                            RichText::new(txt.t("Вставить", "Paste")).size(11.0),
+                                        )
+                                        .min_size(Vec2::new(half_w, 25.0)),
+                                    )
+                                    .on_hover_cursor(CursorIcon::PointingHand)
+                                    .clicked()
+                                {
+                                    if let Some(cp) = self.copied_patch.clone() {
+                                        self.stage_patch_for_targets(cp);
+                                    }
+                                }
+                            });
+
+                            ui.separator();
+
+                            // Saved Favorites (persisted in SQLite CatalogDb!)
+                            section_heading(ui, txt.t("Избранные места", "Favorites"), &pal);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                let w = (ui.available_width() - 31.0).max(90.0);
+                                let resp = ui.add(
+                                    egui::TextEdit::singleline(&mut self.new_favorite_name)
+                                        .desired_width(w)
+                                        .hint_text(txt.t("Название места...", "Place name...")),
+                                );
+                                let enter = resp.lost_focus()
+                                    && ui.input(|i| i.key_pressed(Key::Enter));
+                                if small_icon_button(
+                                    ui,
+                                    Vec2::new(24.0, 24.0),
+                                    txt.t(
+                                        "Сохранить текущую точку/фото в избранное",
+                                        "Save active photo or map center as favorite",
+                                    ),
+                                    &pal,
+                                    draw_plus_glyph,
+                                )
+                                .clicked()
+                                    || enter
+                                {
+                                    self.save_current_favorite();
+                                }
+                            });
+
+                            if self.favorites.is_empty() {
+                                ui.label(
+                                    RichText::new(txt.t(
+                                        "Сохраните точку — 1 клик привяжет кадры",
+                                        "Save a spot to tag selected photos in 1 click",
+                                    ))
+                                    .size(10.5)
+                                    .color(pal.muted),
+                                );
+                            } else {
+                                let mut apply_fav: Option<FavoriteLocation> = None;
+                                let mut delete_fav_id: Option<i64> = None;
+                                for fav in &self.favorites {
+                                    ui.horizontal(|ui| {
+                                        let btn_w = (ui.available_width() - 26.0).max(90.0);
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new(&fav.name).size(11.0),
+                                                )
+                                                .min_size(Vec2::new(btn_w, 23.0)),
+                                            )
+                                            .on_hover_cursor(CursorIcon::PointingHand)
+                                            .on_hover_text(format!(
+                                                "{:.4}, {:.4}",
+                                                fav.lat, fav.lon
+                                            ))
+                                            .clicked()
+                                        {
+                                            apply_fav = Some(fav.clone());
+                                        }
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new("×")
+                                                        .size(11.0)
+                                                        .color(pal.muted),
+                                                )
+                                                .min_size(Vec2::new(20.0, 23.0)),
+                                            )
+                                            .on_hover_cursor(CursorIcon::PointingHand)
+                                            .clicked()
+                                        {
+                                            delete_fav_id = Some(fav.id);
+                                        }
+                                    });
+                                }
+                                if let Some(fav) = apply_fav {
+                                    self.map_state.focus_lat_lon(fav.lat, fav.lon, Some(13.0));
+                                    if !self.target_paths().is_empty() {
+                                        self.stage_patch_for_targets(fav.to_metadata_patch());
+                                        self.push_toast(
+                                            format!(
+                                                "{}: {}",
+                                                txt.t("Привязано", "Tagged"),
+                                                fav.name
+                                            ),
+                                            false,
+                                        );
+                                    }
+                                }
+                                if let Some(id) = delete_fav_id {
+                                    let _ = self.catalog.delete_favorite(id);
+                                    self.favorites =
+                                        self.catalog.list_favorites().unwrap_or_default();
+                                }
+                            }
+
+                            ui.separator();
+
+                            // GPX Tracks List with Load + Remove (inline header + button!)
+                            ui.horizontal(|ui| {
+                                section_heading(ui, txt.t("Треки GPX", "GPX Tracks"), &pal);
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if small_icon_button(
+                                            ui,
+                                            Vec2::new(22.0, 22.0),
+                                            txt.t("Загрузить GPS-трек", "Load GPS track"),
+                                            &pal,
+                                            draw_plus_glyph,
+                                        )
+                                        .clicked()
+                                        {
+                                            if let Some(f) = rfd::FileDialog::new()
+                                                .add_filter(
+                                                    "GPS Tracks",
+                                                    &["gpx", "kml", "kmz", "fit", "nmea", "log"],
+                                                )
+                                                .pick_file()
+                                            {
+                                                self.load_track_async(&ctx, f);
+                                            }
+                                        }
+                                    },
+                                );
+                            });
+                            if self.tracks_full.is_empty() {
+                                ui.label(
+                                    RichText::new(txt.t(
+                                        "Перетащите .gpx/.kml/.fit в окно",
+                                        "Drop .gpx/.kml/.fit onto window",
+                                    ))
+                                    .size(10.5)
+                                    .color(pal.muted),
+                                );
+                            } else {
+                                let mut remove_track_idx: Option<usize> = None;
+                                for (i, tr) in self.tracks_full.iter().enumerate() {
+                                    ui.horizontal(|ui| {
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(format!(
+                                                    "• {} ({})",
+                                                    tr.name,
+                                                    tr.point_count()
+                                                ))
+                                                .size(11.0)
+                                                .color(pal.primary),
+                                            )
+                                            .truncate(),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if small_icon_button(
+                                                    ui,
+                                                    Vec2::new(20.0, 20.0),
+                                                    txt.t("Убрать трек", "Remove track"),
+                                                    &pal,
+                                                    draw_close_glyph,
+                                                )
+                                                .clicked()
+                                                {
+                                                    remove_track_idx = Some(i);
+                                                }
+                                            },
+                                        );
+                                    });
+                                }
+                                if let Some(idx) = remove_track_idx {
+                                    self.tracks_full.remove(idx);
+                                    self.tracks_display.remove(idx);
+                                }
+                            }
+                        });
+                });
+        }
+
+        // 4. RIGHT WORKBENCH PANEL (Interactive Map + Draggable Splitter + 2-Tab Inspector)
         egui::Panel::right("grs_right_workbench")
             .default_size(565.0)
-            .size_range(440.0..=760.0)
+            .size_range(440.0..=780.0)
             .frame(
                 egui::Frame::NONE
                     .fill(pal.bg)
@@ -1485,8 +1896,11 @@ impl eframe::App for GeoRustSetterApp {
                     .stroke(Stroke::new(1.0, pal.border)),
             )
             .show(ui, |ui| {
-                let total_h = ui.available_height();
-                let map_pane_h = (total_h * 0.48).clamp(240.0, 440.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let total_h = ui.available_height().max(320.0);
+                let splitter_h = 10.0_f32;
+                let map_pane_h = (total_h * self.map_split_ratio)
+                    .clamp(210.0, (total_h - 240.0).max(210.0));
 
                 ui.allocate_ui(Vec2::new(ui.available_width(), map_pane_h), |ui| {
                     let map_act = show_map_pane(
@@ -1503,14 +1917,11 @@ impl eframe::App for GeoRustSetterApp {
                     );
                     self.hovered_path = map_act.hovered_photo;
                     if let Some(clicked) = map_act.clicked_photo {
-                        self.active_path = Some(clicked.clone());
-                        self.selected_paths.clear();
-                        self.selected_paths.insert(clicked.clone());
-                        if let Some(base) = self.photos.iter().find(|p| p.path == clicked) {
-                            let eff = self.effective_photo(base);
-                            self.inspector_draft.load_from(&eff);
+                        if let Some(base) = self.photos.iter().find(|p| p.path == clicked).cloned()
+                        {
+                            let eff = self.effective_photo(&base);
+                            self.select_single_photo(&ctx, &eff, false);
                         }
-                        self.request_all_tags_if_needed(&ctx);
                     }
                     if let Some(path) = map_act.dropped_photo {
                         if !self.selected_paths.contains(&path) {
@@ -1530,52 +1941,91 @@ impl eframe::App for GeoRustSetterApp {
                     }
                 });
 
-                egui::Frame::NONE
-                    .fill(pal.surface)
-                    .inner_margin(Margin::symmetric(10, 8))
-                    .stroke(Stroke::new(1.0, pal.border))
-                    .show(ui, |ui| {
-                        let active_eff = self
-                            .active_path
-                            .as_ref()
-                            .and_then(|ap| visible_photos.iter().find(|p| &p.path == ap).cloned());
-                        let is_dirty = self
-                            .active_path
-                            .as_ref()
-                            .is_some_and(|p| self.dirty_patches.contains_key(p));
-                        let insp_act = show_inspector(
-                            ui,
-                            active_eff.as_ref(),
-                            self.selected_paths.len(),
-                            is_dirty,
-                            &mut self.inspector_draft,
-                            &self.active_all_tags,
-                            &mut self.policy,
-                            &pal,
-                            &txt,
-                        );
-                        if let Some(patch) = insp_act.apply_patch {
-                            self.stage_patch_for_targets(patch);
-                        }
-                        if insp_act.reverse_geocode_selected {
-                            self.run_offline_geocode();
-                        }
-                        if let Some(gps_txt) = insp_act.copy_gps {
-                            ctx.copy_text(gps_txt.clone());
-                            self.push_toast(format!("{}: {gps_txt}", txt.copy_gps()), false);
-                        }
-                        if insp_act.open_preview {
-                            self.show_preview_modal = true;
-                        }
-                        if insp_act.open_external_video {
-                            if let Some(ap) = &self.active_path {
-                                let _ = open::that(ap);
+                // Interactive Horizontal Drag Splitter (Map <-> Inspector)
+                let (split_rect, split_resp) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), splitter_h),
+                    Sense::drag(),
+                );
+                let split_resp = split_resp.on_hover_cursor(CursorIcon::ResizeVertical);
+                if split_resp.dragged() {
+                    let dy = split_resp.drag_delta().y;
+                    self.map_split_ratio =
+                        (self.map_split_ratio + dy / total_h).clamp(0.28, 0.72);
+                }
+                let split_bg = if split_resp.hovered() || split_resp.dragged() {
+                    pal.pill_active_bg
+                } else {
+                    pal.bg
+                };
+                ui.painter()
+                    .rect_filled(split_rect, CornerRadius::ZERO, split_bg);
+                let grip_w = 44.0_f32;
+                let grip_rect = egui::Rect::from_center_size(
+                    split_rect.center(),
+                    Vec2::new(grip_w, 3.5),
+                );
+                ui.painter().rect_filled(
+                    grip_rect,
+                    CornerRadius::same(2),
+                    if split_resp.hovered() || split_resp.dragged() {
+                        pal.primary
+                    } else {
+                        pal.muted
+                    },
+                );
+
+                // Metadata Inspector taking exact remaining height
+                let insp_h = ui.available_height().max(120.0);
+                ui.allocate_ui(Vec2::new(ui.available_width(), insp_h), |ui| {
+                    egui::Frame::NONE
+                        .fill(pal.surface)
+                        .inner_margin(Margin::symmetric(12, 10))
+                        .stroke(Stroke::new(1.0, pal.border))
+                        .show(ui, |ui| {
+                            let active_eff = self.active_path.as_ref().and_then(|ap| {
+                                visible_photos.iter().find(|p| &p.path == ap).cloned()
+                            });
+                            let is_dirty = self
+                                .active_path
+                                .as_ref()
+                                .is_some_and(|p| self.dirty_patches.contains_key(p));
+                            let insp_act = show_inspector(
+                                ui,
+                                active_eff.as_ref(),
+                                self.selected_paths.len(),
+                                is_dirty,
+                                &mut self.inspector_draft,
+                                &self.active_all_tags,
+                                &mut self.policy,
+                                &pal,
+                                &txt,
+                            );
+                            if let Some(patch) = insp_act.apply_patch {
+                                self.stage_patch_for_targets(patch);
                             }
-                        }
-                    });
+                            if insp_act.reverse_geocode_selected {
+                                self.run_offline_geocode();
+                            }
+                            if let Some(gps_txt) = insp_act.copy_gps {
+                                ctx.copy_text(gps_txt.clone());
+                                self.push_toast(
+                                    format!("{}: {gps_txt}", txt.copy_gps()),
+                                    false,
+                                );
+                            }
+                            if insp_act.open_preview {
+                                self.show_preview_modal = true;
+                            }
+                            if insp_act.open_external_video {
+                                if let Some(ap) = &self.active_path {
+                                    let _ = open::that(ap);
+                                }
+                            }
+                        });
+                });
             });
 
-        // 5. CENTRAL VIRTUALIZED PHOTO GRID / TABLE
+        // 5. CENTRAL VIRTUALIZED PHOTO BROWSER (GRID / TABLE)
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(pal.bg))
             .show(ui, |ui| {
@@ -1587,13 +2037,22 @@ impl eframe::App for GeoRustSetterApp {
                     &self.selected_paths,
                     self.active_path.as_ref(),
                     self.hovered_path.as_ref(),
-                    self.view_mode,
+                    &mut self.gps_filter,
+                    &mut self.format_filter,
+                    &mut self.view_mode,
                     &mut self.sort_by,
                     &mut self.sort_desc,
                     &mut self.thumbs,
                     &pal,
                     &txt,
                 );
+                self.last_grid_cols = grid_act.grid_cols.max(1);
+                if grid_act.open_folder {
+                    self.pick_and_open_folder(&ctx);
+                }
+                if grid_act.select_files {
+                    self.pick_and_open_files(&ctx);
+                }
                 if grid_act.hovered.is_some() {
                     self.hovered_path = grid_act.hovered;
                 }
@@ -1646,22 +2105,23 @@ impl eframe::App for GeoRustSetterApp {
                 .open(&mut open_win)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(380.0)
+                .default_width(400.0)
                 .show(&ctx, |ui| {
-                    ui.horizontal(|ui| {
+                    segmented_frame(&pal).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
                         for (kind, name) in [
-                            (ThemeKind::Darkroom, "Darkroom Neutral"),
-                            (ThemeKind::Daylight, "Daylight Studio"),
-                            (ThemeKind::Oled, "OLED Obsidian"),
-                            (ThemeKind::Custom, txt.t("Своя JSON", "Custom JSON")),
+                            (ThemeKind::Darkroom, "Darkroom"),
+                            (ThemeKind::Daylight, "Daylight"),
+                            (ThemeKind::Oled, "OLED"),
+                            (ThemeKind::Custom, txt.t("JSON", "JSON")),
                         ] {
-                            if ui.selectable_label(self.theme_kind == kind, name).clicked() {
+                            if segmented_button(ui, self.theme_kind == kind, name, &pal).clicked() {
                                 self.theme_kind = kind;
                                 self.theme_applied = false;
                             }
                         }
                     });
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                     let fg_bg = contrast_ratio(pal.fg, pal.bg);
                     let btn_cr = contrast_ratio(pal.on_primary, pal.primary);
                     ui.label(
@@ -1684,7 +2144,11 @@ impl eframe::App for GeoRustSetterApp {
                                 .desired_rows(8)
                                 .desired_width(f32::INFINITY),
                         );
-                        if ui.button(txt.t("Применить JSON", "Apply JSON")).clicked() {
+                        if ui
+                            .button(txt.t("Применить JSON", "Apply JSON"))
+                            .on_hover_cursor(CursorIcon::PointingHand)
+                            .clicked()
+                        {
                             if let Ok(parsed) =
                                 serde_json::from_str::<CustomThemeSeeds>(&self.theme_json_buf)
                             {
@@ -1705,11 +2169,12 @@ impl eframe::App for GeoRustSetterApp {
                 .open(&mut open_win)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(360.0)
+                .default_width(370.0)
                 .show(&ctx, |ui| {
                     ui.horizontal(|ui| {
                         if ui
                             .button(txt.t("Загрузить трек...", "Load Track..."))
+                            .on_hover_cursor(CursorIcon::PointingHand)
                             .clicked()
                         {
                             if let Some(f) = rfd::FileDialog::new()
@@ -1763,9 +2228,15 @@ impl eframe::App for GeoRustSetterApp {
                         .add_enabled(
                             !self.tracks_full.is_empty() && !self.photos.is_empty(),
                             egui::Button::new(
-                                txt.t("Привязать фото к треку", "Sync Photos to Tracks"),
-                            ),
+                                RichText::new(
+                                    txt.t("Привязать фото к треку", "Sync Photos to Tracks"),
+                                )
+                                .strong()
+                                .color(pal.on_primary),
+                            )
+                            .fill(pal.primary),
                         )
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
                     {
                         let inputs: Vec<(PathBuf, i64)> = self

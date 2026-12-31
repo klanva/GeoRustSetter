@@ -210,7 +210,7 @@ GeoRustSetter работает иначе: останавливает чтени
 #### 1. Сборка и запуск приложения
 
 ```powershell
-# Собрать интерфейс
+# Собрать нативное приложение и CLI
 cargo build --release -p grs-desktop -p grs-cli
 .\target\release\grs-desktop.exe
 ```

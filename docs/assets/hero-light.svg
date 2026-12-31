@@ -44,5 +44,5 @@
   <text x="246" y="118" class="mono" font-size="12" fill="#475569" letter-spacing="0.04em">64-BIT RUST ENGINE  ·  LOSSLESS EXIF / IPTC / XMP  ·  OFFLINE &lt;1 µs GEOCODING</text>
 
   <!-- Subtle coordinate watermark bottom right -->
-  <text x="878" y="148" text-anchor="end" class="mono" font-size="10.5" fill="#94A3B8">45.8789° N  6.8874° E  ·  WEBGL2 MAPLIBRE</text>
+  <text x="878" y="148" text-anchor="end" class="mono" font-size="10.5" fill="#94A3B8">45.8789° N  6.8874° E  ·  PURE NATIVE RUST</text>
 </svg>

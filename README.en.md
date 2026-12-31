@@ -210,7 +210,7 @@ Install stable Rust for `x86_64-pc-windows-msvc` and Visual Studio Build Tools w
 #### 1. Build & Launch the Desktop App
 
 ```powershell
-# Build the frontend UI
+# Build the native desktop app and CLI
 cargo build --release -p grs-desktop -p grs-cli
 .\target\release\grs-desktop.exe
 ```
