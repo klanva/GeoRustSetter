@@ -28,14 +28,15 @@ use crate::map_view::{show_map_pane, MapAction, MapState};
 use crate::theme::{
     draw_check_glyph, draw_close_glyph, draw_plus_glyph, draw_redo_glyph, draw_sidebar_glyph,
     draw_undo_glyph, dropdown_button, icon_toolbar_button, paint_brand_mark, section_heading,
-    segmented_button, segmented_frame, small_icon_button, CustomThemeSeeds, Palette, ThemeKind,
+    segmented_button, segmented_frame, small_icon_button, theme_sun_moon_toggle, CustomThemeSeeds,
+    Palette, ThemeKind,
 };
 use crate::thumbs::ThumbTextureManager;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum WorkspaceLayout {
-    #[default]
     MapFilmstrip,
+    #[default]
     GridSplit,
 }
 
@@ -214,7 +215,7 @@ impl GeoRustSetterApp {
         );
 
         let locale = launch.initial_locale.unwrap_or(Locale::Ru);
-        let theme_kind = launch.initial_theme.unwrap_or(ThemeKind::Darkroom);
+        let theme_kind = launch.initial_theme.unwrap_or(ThemeKind::Daylight);
         let custom_theme = CustomThemeSeeds::default();
         let pal = Palette::for_kind(theme_kind, &custom_theme);
         pal.apply_to_ctx(&cc.egui_ctx);
@@ -243,7 +244,7 @@ impl GeoRustSetterApp {
             theme_kind,
             custom_theme,
             theme_applied: true,
-            layout: WorkspaceLayout::MapFilmstrip,
+            layout: WorkspaceLayout::GridSplit,
             show_sidebar: true,
             last_grid_cols: 1,
             grid_state: GridState::default(),
@@ -1218,6 +1219,62 @@ impl GeoRustSetterApp {
         });
         list
     }
+
+    fn render_inspector_contents(
+        &mut self,
+        ctx: &egui::Context,
+        ui: &mut Ui,
+        visible_photos: &[PhotoRecord],
+        pal: &Palette,
+        txt: &Texts,
+    ) {
+        let active_eff = self
+            .active_path
+            .as_ref()
+            .and_then(|ap| visible_photos.iter().find(|p| &p.path == ap).cloned());
+        let is_dirty = self
+            .active_path
+            .as_ref()
+            .is_some_and(|p| self.dirty_patches.contains_key(p));
+        let insp_act = show_inspector(
+            ui,
+            active_eff.as_ref(),
+            self.selected_paths.len(),
+            is_dirty,
+            &mut self.inspector_draft,
+            &self.active_all_tags,
+            &mut self.policy,
+            pal,
+            txt,
+        );
+        if insp_act.revert_active {
+            if let Some(ap) = self.active_path.clone() {
+                self.dirty_patches.remove(&ap);
+                self.view_key = None;
+                if let Some(base) = self.photos.iter().find(|p| p.path == ap) {
+                    self.inspector_draft.load_from(base);
+                }
+            }
+        }
+        if let Some(patch) = insp_act.apply_patch {
+            self.stage_patch_for_targets(patch);
+        }
+        if insp_act.reverse_geocode_selected {
+            self.run_offline_geocode();
+        }
+        if let Some(gps_txt) = insp_act.copy_gps {
+            ctx.copy_text(gps_txt.clone());
+            self.push_toast(format!("{}: {gps_txt}", txt.copy_gps()), false);
+        }
+        if insp_act.open_preview {
+            self.show_preview_modal = true;
+        }
+        if insp_act.open_external_video {
+            if let Some(ap) = &self.active_path {
+                let _ = open::that(ap);
+            }
+        }
+    }
 }
 
 impl eframe::App for GeoRustSetterApp {
@@ -1526,20 +1583,10 @@ impl eframe::App for GeoRustSetterApp {
 
                     ui.separator();
 
-                    // Workspace Mode Switcher (Lightroom Map + Filmstrip vs 3-Column Grid + Map)
+                    // Workspace Mode Switcher (3-Column Grid + Map default vs Map + Filmstrip)
                     segmented_frame(&pal).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            if segmented_button(
-                                ui,
-                                self.layout == WorkspaceLayout::MapFilmstrip,
-                                txt.layout_map_strip(),
-                                &pal,
-                            )
-                            .clicked()
-                            {
-                                self.layout = WorkspaceLayout::MapFilmstrip;
-                            }
                             if segmented_button(
                                 ui,
                                 self.layout == WorkspaceLayout::GridSplit,
@@ -1550,78 +1597,88 @@ impl eframe::App for GeoRustSetterApp {
                             {
                                 self.layout = WorkspaceLayout::GridSplit;
                             }
+                            if segmented_button(
+                                ui,
+                                self.layout == WorkspaceLayout::MapFilmstrip,
+                                txt.layout_map_strip(),
+                                &pal,
+                            )
+                            .clicked()
+                            {
+                                self.layout = WorkspaceLayout::MapFilmstrip;
+                            }
                         });
                     });
 
-                    // Unified "Инструменты" dropdown (GPX Sync, Offline Geocode, Buddy Sync, Export)
-                    let tools_btn = dropdown_button(ui, !self.is_busy, txt.tools_menu(), &pal);
-                    egui::Popup::menu(&tools_btn).show(|ui| {
-                        ui.set_min_width(220.0);
-                        ui.spacing_mut().item_spacing.y = 3.0;
-                        if draw_menu_row(
-                            ui,
-                            txt.t("Синхронизация GPX…", "GPX Track Sync…"),
-                            false,
-                            &pal,
+                    ui.separator();
+
+                    // Unfolded Tools directly on top bar
+                    if ui
+                        .add_enabled(
+                            !self.is_busy,
+                            egui::Button::new(RichText::new(txt.gpx_sync()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
                         )
+                        .on_hover_text(txt.t("Синхронизация GPX…", "GPX Track Sync…"))
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
-                        {
-                            self.show_gpx_modal = true;
-                        }
-                        if draw_menu_row(
-                            ui,
-                            txt.t("Определить города офлайн", "Offline Reverse Geocode"),
-                            false,
-                            &pal,
+                    {
+                        self.show_gpx_modal = true;
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.is_busy,
+                            egui::Button::new(RichText::new(txt.geocode_offline()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
                         )
+                        .on_hover_text(txt.t("Определить города офлайн", "Offline Reverse Geocode"))
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
-                        {
-                            self.run_offline_geocode();
-                        }
-                        if ui
-                            .add_enabled_ui(can_open && self.current_folder.is_some(), |ui| {
-                                draw_menu_row(
-                                    ui,
-                                    txt.t("Синхронизация пар RAW + JPG", "Sync RAW + JPG Pairs"),
-                                    false,
-                                    &pal,
-                                )
-                            })
-                            .inner
-                            .clicked()
-                        {
-                            if let Some(dir) = self.current_folder.clone() {
-                                match sync_buddy_files(&dir, &dir, &BuddySyncOptions::default()) {
-                                    Ok(rep) => {
-                                        self.push_toast(
-                                            format!(
-                                                "{}: {} ({} ms)",
-                                                txt.buddy_sync(),
-                                                rep.files_updated,
-                                                rep.elapsed_ms
-                                            ),
-                                            false,
-                                        );
-                                        self.open_folder_async(&ctx, dir);
-                                    }
-                                    Err(e) => self.push_toast(format!("{e}"), true),
+                    {
+                        self.run_offline_geocode();
+                    }
+                    if ui
+                        .add_enabled(
+                            can_open && self.current_folder.is_some(),
+                            egui::Button::new(RichText::new(txt.buddy_sync()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
+                        )
+                        .on_hover_text(txt.t("Синхронизация пар RAW + JPG", "Sync RAW + JPG Pairs"))
+                        .on_hover_cursor(CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        if let Some(dir) = self.current_folder.clone() {
+                            match sync_buddy_files(&dir, &dir, &BuddySyncOptions::default()) {
+                                Ok(rep) => {
+                                    self.push_toast(
+                                        format!(
+                                            "{}: {} ({} ms)",
+                                            txt.buddy_sync(),
+                                            rep.files_updated,
+                                            rep.elapsed_ms
+                                        ),
+                                        false,
+                                    );
+                                    self.open_folder_async(&ctx, dir);
                                 }
+                                Err(e) => self.push_toast(format!("{e}"), true),
                             }
                         }
-                        ui.separator();
-                        if draw_menu_row(
-                            ui,
-                            txt.t("Экспорт GPX / KML / CSV…", "Export GPX / KML / CSV…"),
-                            false,
-                            &pal,
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.is_busy,
+                            egui::Button::new(RichText::new(txt.export()).size(12.0))
+                                .min_size(Vec2::new(0.0, 26.0)),
                         )
+                        .on_hover_text(txt.t("Экспорт GPX / KML / CSV…", "Export GPX / KML / CSV…"))
+                        .on_hover_cursor(CursorIcon::PointingHand)
                         .clicked()
-                        {
-                            self.export_visible(&visible_photos);
-                        }
-                    });
+                    {
+                        self.export_visible(&visible_photos);
+                    }
 
-                    // Right-aligned Primary Save CTA + Theme dropdown + RU/EN toggle
+                    // Right-aligned Primary Save CTA + Sun/Moon Daylight/OLED toggle + RU/EN toggle
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
 
@@ -1641,84 +1698,18 @@ impl eframe::App for GeoRustSetterApp {
                             });
                         });
 
-                        let theme_btn = dropdown_button(ui, true, txt.theme(), &pal);
-                        egui::Popup::menu(&theme_btn).show(|ui| {
-                            ui.set_min_width(172.0);
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            for (kind, name, sw_bg, sw_accent) in [
-                                (
-                                    ThemeKind::Darkroom,
-                                    "Darkroom",
-                                    egui::Color32::from_rgb(0x14, 0x14, 0x15),
-                                    egui::Color32::from_rgb(0x4F, 0x86, 0xC6),
-                                ),
-                                (
-                                    ThemeKind::Daylight,
-                                    "Daylight",
-                                    egui::Color32::from_rgb(0xF6, 0xF6, 0xF7),
-                                    egui::Color32::from_rgb(0x17, 0x17, 0x17),
-                                ),
-                                (
-                                    ThemeKind::Oled,
-                                    "OLED",
-                                    egui::Color32::from_rgb(0x00, 0x00, 0x00),
-                                    egui::Color32::from_rgb(0xF2, 0xF2, 0xF2),
-                                ),
-                            ] {
-                                let active = self.theme_kind == kind;
-                                let (rect, resp) = ui.allocate_exact_size(
-                                    Vec2::new(ui.available_width().max(164.0), 28.0),
-                                    Sense::click(),
-                                );
-                                let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-                                let bg = if resp.hovered() {
-                                    pal.card_hover
-                                } else if active {
-                                    pal.pill_active_bg
-                                } else {
-                                    egui::Color32::TRANSPARENT
-                                };
-                                ui.painter().rect_filled(rect, CornerRadius::same(5), bg);
-                                let sw_c = egui::pos2(rect.min.x + 15.0, rect.center().y);
-                                ui.painter().circle_filled(sw_c, 6.0, sw_bg);
-                                ui.painter().circle_filled(sw_c, 2.5, sw_accent);
-                                ui.painter().circle_stroke(
-                                    sw_c,
-                                    6.0,
-                                    Stroke::new(1.0, pal.border),
-                                );
-                                ui.painter().text(
-                                    egui::pos2(rect.min.x + 29.0, rect.center().y),
-                                    egui::Align2::LEFT_CENTER,
-                                    name,
-                                    FontId::proportional(12.0),
-                                    pal.fg,
-                                );
-                                if active {
-                                    draw_check_glyph(
-                                        ui.painter(),
-                                        egui::pos2(rect.max.x - 13.0, rect.center().y),
-                                        pal.fg,
-                                    );
-                                }
-                                if resp.clicked() {
-                                    self.theme_kind = kind;
-                                    self.theme_applied = false;
-                                }
+                        if let Some(next_theme) = theme_sun_moon_toggle(
+                            ui,
+                            self.theme_kind == ThemeKind::Oled,
+                            &pal,
+                            txt.t("Светлая тема (Daylight)", "Light theme (Daylight)"),
+                            txt.t("Тёмная тема (OLED)", "Dark theme (OLED)"),
+                        ) {
+                            if self.theme_kind != next_theme {
+                                self.theme_kind = next_theme;
+                                self.theme_applied = false;
                             }
-                            ui.separator();
-                            if draw_menu_row(
-                                ui,
-                                txt.t("Своя тема (JSON)…", "Custom JSON…"),
-                                self.theme_kind == ThemeKind::Custom,
-                                &pal,
-                            )
-                            .clicked()
-                            {
-                                self.theme_kind = ThemeKind::Custom;
-                                self.show_theme_modal = true;
-                            }
-                        });
+                        }
 
                         let dirty_n = self.dirty_patches.len();
                         let save_lbl = if dirty_n > 0 {
@@ -2160,69 +2151,23 @@ impl eframe::App for GeoRustSetterApp {
                 });
         }
 
-        // 4. FULL-HEIGHT RIGHT METADATA INSPECTOR (100% viewport height in BOTH modes!)
-        egui::Panel::right("grs_inspector")
-            .default_size(368.0)
-            .size_range(310.0..=500.0)
-            .frame(
-                egui::Frame::NONE
-                    .fill(pal.surface)
-                    .inner_margin(Margin::symmetric(12, 10))
-                    .stroke(Stroke::new(1.0, pal.border)),
-            )
-            .show(ui, |ui| {
-                let active_eff = self
-                    .active_path
-                    .as_ref()
-                    .and_then(|ap| visible_photos.iter().find(|p| &p.path == ap).cloned());
-                let is_dirty = self
-                    .active_path
-                    .as_ref()
-                    .is_some_and(|p| self.dirty_patches.contains_key(p));
-                let insp_act = show_inspector(
-                    ui,
-                    active_eff.as_ref(),
-                    self.selected_paths.len(),
-                    is_dirty,
-                    &mut self.inspector_draft,
-                    &self.active_all_tags,
-                    &mut self.policy,
-                    &pal,
-                    &txt,
-                );
-                if insp_act.revert_active {
-                    if let Some(ap) = self.active_path.clone() {
-                        self.dirty_patches.remove(&ap);
-                        self.view_key = None;
-                        if let Some(base) = self.photos.iter().find(|p| p.path == ap) {
-                            self.inspector_draft.load_from(base);
-                        }
-                    }
-                }
-                if let Some(patch) = insp_act.apply_patch {
-                    self.stage_patch_for_targets(patch);
-                }
-                if insp_act.reverse_geocode_selected {
-                    self.run_offline_geocode();
-                }
-                if let Some(gps_txt) = insp_act.copy_gps {
-                    ctx.copy_text(gps_txt.clone());
-                    self.push_toast(format!("{}: {gps_txt}", txt.copy_gps()), false);
-                }
-                if insp_act.open_preview {
-                    self.show_preview_modal = true;
-                }
-                if insp_act.open_external_video {
-                    if let Some(ap) = &self.active_path {
-                        let _ = open::that(ap);
-                    }
-                }
-            });
-
-        // 5. MAIN CANVAS — Mode A (Lightroom Map + Bottom Filmstrip) OR Mode B (3-Column Full-Height Split)
+        // 4 & 5. MAIN CANVAS — Mode A (3-Column Grid + Map/Inspector Workbench) OR Mode B (Lightroom Map + Bottom Filmstrip)
         let has_copied = self.copied_patch.is_some();
         match self.layout {
             WorkspaceLayout::MapFilmstrip => {
+                egui::Panel::right("grs_inspector")
+                    .default_size(368.0)
+                    .size_range(310.0..=500.0)
+                    .frame(
+                        egui::Frame::NONE
+                            .fill(pal.surface)
+                            .inner_margin(Margin::symmetric(12, 10))
+                            .stroke(Stroke::new(1.0, pal.border)),
+                    )
+                    .show(ui, |ui| {
+                        self.render_inspector_contents(&ctx, ui, &visible_photos, &pal, &txt);
+                    });
+
                 egui::Panel::bottom("grs_filmstrip")
                     .exact_size(200.0)
                     .frame(
@@ -2271,9 +2216,9 @@ impl eframe::App for GeoRustSetterApp {
                     });
             }
             WorkspaceLayout::GridSplit => {
-                egui::Panel::right("grs_map_split")
-                    .default_size(450.0)
-                    .size_range(320.0..=760.0)
+                egui::Panel::right("grs_right_workbench")
+                    .default_size(530.0)
+                    .size_range(400.0..=760.0)
                     .frame(
                         egui::Frame::NONE
                             .fill(pal.bg)
@@ -2281,19 +2226,43 @@ impl eframe::App for GeoRustSetterApp {
                             .stroke(Stroke::new(1.0, pal.border)),
                     )
                     .show(ui, |ui| {
-                        let map_act = show_map_pane(
-                            ui,
-                            &mut self.map_state,
-                            &visible_photos,
-                            &dirty_set,
-                            &self.selected_paths,
-                            self.active_path.as_ref(),
-                            self.hovered_path.as_ref(),
-                            &self.tracks_display,
-                            &pal,
-                            &txt,
-                        );
-                        self.handle_map_action(&ctx, map_act);
+                        egui::Panel::top("grs_split_map")
+                            .resizable(true)
+                            .default_size(380.0)
+                            .size_range(240.0..=580.0)
+                            .frame(egui::Frame::NONE.fill(pal.bg).inner_margin(Margin::ZERO))
+                            .show(ui, |ui| {
+                                let map_act = show_map_pane(
+                                    ui,
+                                    &mut self.map_state,
+                                    &visible_photos,
+                                    &dirty_set,
+                                    &self.selected_paths,
+                                    self.active_path.as_ref(),
+                                    self.hovered_path.as_ref(),
+                                    &self.tracks_display,
+                                    &pal,
+                                    &txt,
+                                );
+                                self.handle_map_action(&ctx, map_act);
+                            });
+
+                        egui::CentralPanel::default()
+                            .frame(
+                                egui::Frame::NONE
+                                    .fill(pal.surface)
+                                    .inner_margin(Margin::symmetric(12, 10))
+                                    .stroke(Stroke::new(1.0, pal.border)),
+                            )
+                            .show(ui, |ui| {
+                                self.render_inspector_contents(
+                                    &ctx,
+                                    ui,
+                                    &visible_photos,
+                                    &pal,
+                                    &txt,
+                                );
+                            });
                     });
 
                 egui::CentralPanel::default()

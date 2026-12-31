@@ -705,6 +705,94 @@ pub fn draw_star_glyph(painter: &Painter, center: Pos2, radius: f32, filled: boo
     }
 }
 
+/// Crisp vector sun glyph (zero Unicode tofu).
+pub fn draw_sun_glyph(painter: &Painter, center: Pos2, col: Color32) {
+    painter.circle_filled(center, 2.7, col);
+    for i in 0..8 {
+        let a = (i as f32) * std::f32::consts::FRAC_PI_4;
+        let dir = Vec2::new(a.cos(), a.sin());
+        painter.line_segment(
+            [center + dir * 4.3, center + dir * 6.1],
+            Stroke::new(1.25, col),
+        );
+    }
+}
+
+/// Crisp vector crescent moon glyph (zero Unicode tofu).
+pub fn draw_moon_glyph(painter: &Painter, center: Pos2, col: Color32, cutout_bg: Color32) {
+    let r = 5.3;
+    painter.circle_filled(center, r, col);
+    painter.circle_filled(center + Vec2::new(r * 0.48, -r * 0.32), r * 0.82, cutout_bg);
+}
+
+/// Compact segmented Sun (Daylight) / Moon (OLED) theme switcher.
+pub fn theme_sun_moon_toggle(
+    ui: &mut Ui,
+    is_oled: bool,
+    pal: &Palette,
+    tip_daylight: &str,
+    tip_oled: &str,
+) -> Option<ThemeKind> {
+    let mut picked = None;
+    segmented_frame(pal).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let items = if ui.layout().main_dir() == egui::Direction::LeftToRight {
+                [
+                    (ThemeKind::Daylight, !is_oled, true, tip_daylight),
+                    (ThemeKind::Oled, is_oled, false, tip_oled),
+                ]
+            } else {
+                [
+                    (ThemeKind::Oled, is_oled, false, tip_oled),
+                    (ThemeKind::Daylight, !is_oled, true, tip_daylight),
+                ]
+            };
+
+            for (target_kind, active, is_sun, tip) in items {
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(26.0, 22.0), Sense::click());
+                let resp = resp
+                    .on_hover_text(tip)
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                let bg = if active {
+                    pal.pill_active_bg
+                } else if resp.hovered() {
+                    pal.card_hover
+                } else {
+                    Color32::TRANSPARENT
+                };
+                let effective_bg = if bg == Color32::TRANSPARENT {
+                    pal.pill_bg
+                } else {
+                    bg
+                };
+                let stroke = if active {
+                    Stroke::new(1.0, pal.border)
+                } else {
+                    Stroke::NONE
+                };
+                ui.painter().rect(
+                    rect,
+                    CornerRadius::same(5),
+                    bg,
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
+                let col = if active { pal.fg } else { pal.muted };
+                if is_sun {
+                    draw_sun_glyph(ui.painter(), rect.center(), col);
+                } else {
+                    draw_moon_glyph(ui.painter(), rect.center(), col, effective_bg);
+                }
+                if resp.clicked() {
+                    picked = Some(target_kind);
+                }
+            }
+        });
+    });
+    picked
+}
+
 /// Reusable quiet segmented container track (7px outer, 2px pad, 5px inner).
 pub fn segmented_frame(pal: &Palette) -> egui::Frame {
     egui::Frame::NONE

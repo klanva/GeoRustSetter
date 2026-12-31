@@ -72,17 +72,11 @@ impl Texts {
     pub fn save(&self) -> &'static str {
         self.t("Сохранить", "Save")
     }
-    pub fn theme(&self) -> &'static str {
-        self.t("Тема", "Theme")
-    }
     pub fn keep_mtime(&self) -> &'static str {
         self.t("Сохранять дату файла", "Keep file date")
     }
     pub fn satellite(&self) -> &'static str {
         self.t("Спутник", "Satellite")
-    }
-    pub fn dark_osm(&self) -> &'static str {
-        self.t("Тёмная", "Dark")
     }
     pub fn topo(&self) -> &'static str {
         self.t("Топо", "Topo")
@@ -125,9 +119,6 @@ impl Texts {
     }
     pub fn open_menu(&self) -> &'static str {
         self.t("Открыть", "Open")
-    }
-    pub fn tools_menu(&self) -> &'static str {
-        self.t("Инструменты", "Tools")
     }
     pub fn layout_map_strip(&self) -> &'static str {
         self.t("Карта + Лента", "Map + Strip")

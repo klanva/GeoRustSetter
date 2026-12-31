@@ -19,10 +19,9 @@ use crate::theme::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BasemapKind {
     #[default]
-    Satellite,
     Osm,
-    DarkOsm,
     Topo,
+    Satellite,
 }
 
 /// Zero-API-key Esri World Imagery satellite tile source.
@@ -87,7 +86,7 @@ impl MapState {
 
         Self {
             memory,
-            basemap: BasemapKind::Satellite,
+            basemap: BasemapKind::Osm,
             tiles_satellite: HttpTiles::with_options(EsriSatellite, make_opts("sat"), ctx.clone()),
             tiles_osm: HttpTiles::with_options(OpenStreetMap, make_opts("osm"), ctx.clone()),
             tiles_topo: HttpTiles::with_options(
@@ -188,10 +187,9 @@ pub fn show_map_pane(
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for (kind, label) in [
-                            (BasemapKind::Satellite, txt.satellite()),
                             (BasemapKind::Osm, "OSM"),
-                            (BasemapKind::DarkOsm, txt.dark_osm()),
                             (BasemapKind::Topo, txt.topo()),
+                            (BasemapKind::Satellite, txt.satellite()),
                         ] {
                             if segmented_button(ui, map_state.basemap == kind, label, pal).clicked()
                             {
@@ -283,11 +281,10 @@ pub fn show_map_pane(
 
     ui.allocate_ui(Vec2::new(avail.x, map_h), |ui| {
         let tiles: &mut dyn walkers::Tiles = match map_state.basemap {
-            BasemapKind::Satellite => &mut map_state.tiles_satellite,
-            BasemapKind::Osm | BasemapKind::DarkOsm => &mut map_state.tiles_osm,
+            BasemapKind::Osm => &mut map_state.tiles_osm,
             BasemapKind::Topo => &mut map_state.tiles_topo,
+            BasemapKind::Satellite => &mut map_state.tiles_satellite,
         };
-        let is_dark_osm = map_state.basemap == BasemapKind::DarkOsm;
         let is_clustered = map_state.clustered;
         let click_to_tag = map_state.click_to_tag;
         let my_pos = map_state.last_center;
@@ -303,14 +300,6 @@ pub fn show_map_pane(
             .show(ui, |ui, response, projector, map_memory| {
                 let rect = projector.map_rect();
                 let painter = ui.painter_at(rect);
-
-                if is_dark_osm {
-                    painter.rect_filled(
-                        rect,
-                        CornerRadius::ZERO,
-                        Color32::from_rgba_unmultiplied(12, 14, 22, 115),
-                    );
-                }
 
                 // 1. GPX / KML / FIT / NMEA track polylines
                 let track_stroke = Stroke::new(
@@ -661,9 +650,9 @@ pub fn show_map_pane(
 
                 // Subtle bottom-right attribution
                 let attr_text = match map_state.basemap {
-                    BasemapKind::Satellite => "© Esri World Imagery",
-                    BasemapKind::Osm | BasemapKind::DarkOsm => "© OpenStreetMap",
+                    BasemapKind::Osm => "© OpenStreetMap",
                     BasemapKind::Topo => "© OpenTopoMap",
+                    BasemapKind::Satellite => "© Esri World Imagery",
                 };
                 let attr_galley = painter.layout_no_wrap(
                     attr_text.to_string(),
